@@ -17,13 +17,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import pathlib
 import re
 import sys
 
 from classify import is_bot, outside_findings
-from forge import AddressError, ForgeError, PaidActionRefused, detect
+from forge import (AddressError, ForgeError, PaidActionRefused, busy_reason,
+                   detect, require_address)
 
 # An allowlist, not a template. Every phrase here is free; nothing that bills is
 # reachable through `trigger`, whatever a rate-limit message suggests.
@@ -63,28 +63,6 @@ def read_body(value, body_file=None):
             f"refusing to post {value.strip()!r} as a comment body{exists}: that is a "
             "path, not prose. Use --body-file to post its contents, or '-' for stdin.")
     return value
-
-
-def reviewer_busy(forge, pr):
-    """Why not to ask, or None to go ahead.
-
-    A failed check does not block the request: a status we cannot read is not
-    evidence of a review running, and refusing on it would stall the loop."""
-    try:
-        head = forge.state(pr)["head"]
-        st = forge.reviewer_status(head)
-    except ForgeError as exc:
-        print(f"prctl: could not read the reviewer's status ({exc}); asking anyway",
-              file=sys.stderr)
-        return None
-    if st.stuck:
-        print(f"prctl: reviewer status on {head[:12]} has said '{st.state}' since "
-              f"{st.at:%H:%M} - treating it as dead, not as busy", file=sys.stderr)
-    if not st.busy:
-        return None
-    return (f"skipped: the reviewer is already reviewing {head[:12]} "
-            f"({st.state} since {st.at:%H:%M:%S}, '{st.description}'). "
-            "Watch for its verdict instead.")
 
 
 def build_parser():
@@ -152,24 +130,16 @@ def build_parser():
     return p
 
 
-# A number resolves against whatever repo the process happens to stand in, and a
-# subagent does not inherit a working directory from the prose that spawned it.
-# Two watchers reported a merge for PRs in unrelated repos that way, and under
-# `merge: auto` that verdict ends the job.
-def require_address(cmd, args, forge):
+def check_address(cmd, args, forge):
     if getattr(args, "pr", None) is None and cmd != "create":
         return
-    if args.repo or os.environ.get("BABYSIT_REPO"):
-        return
-    raise AddressError(
-        f"{cmd} names a pull request, so it needs an explicit repo: a number is "
-        f"not an address. Pass --repo {forge.slug} if that is the one you mean.")
+    require_address(args.repo, f"{cmd} names a pull request", forge)
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
     f = detect(args.repo)
-    require_address(args.cmd, args, f)
+    check_address(args.cmd, args, f)
 
     if args.as_cred:
         print(f"prctl: acting as '{f.use_credential(args.as_cred)}'", file=sys.stderr)
@@ -243,9 +213,9 @@ def main(argv=None):
         if not phrase:
             raise ForgeError(f"no trigger phrase known for '{args.reviewer}'")
         if not args.force:
-            busy = reviewer_busy(f, args.pr)
+            busy = busy_reason(f, f.state(args.pr)["head"])
             if busy:
-                print(busy)
+                print(f"skipped: {busy}. Watch for its verdict instead.")
                 return 0
         f.comment(args.pr, phrase)
         print(f"triggered {args.reviewer}")

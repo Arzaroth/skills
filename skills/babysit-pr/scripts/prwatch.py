@@ -50,7 +50,7 @@ from datetime import datetime, timezone
 
 from classify import classify
 from forge import (ASSUMED_QUOTA_WINDOW, STATE_DIR, AddressError, ForgeError,
-                   detect, mark_limited)
+                   busy_reason, detect, mark_limited, require_address)
 
 BUDGET_TTL = 14 * 86400
 
@@ -87,23 +87,11 @@ def record_trigger(slug, pr, head, n):
         say(f"cannot persist the trigger budget ({exc}); it lasts this watch only")
 
 
-def reviewer_busy(f, head):
-    """The reviewer's own commit status says it is reviewing this head.
-
-    Comments cannot tell: on a live MR the status went `running` two and a half
-    minutes before the bot wrote anything, and a trigger went up in between. A
-    status we cannot read is not evidence of anything, so it never blocks."""
-    try:
-        st = f.reviewer_status(head)
-    except ForgeError as exc:
-        say(f"cannot read the reviewer's status ({exc}); deciding without it")
-        return False
-    if st.stuck:
-        say(f"reviewer status '{st.state}' since {st.at:%H:%M} looks dead; ignoring it")
-    if st.busy:
-        say(f"reviewer status is '{st.state}' on {head[:12]} since "
-            f"{st.at:%H:%M:%S}: a review is under way, not asking for another")
-    return st.busy
+def held(f, head):
+    busy = busy_reason(f, head)
+    if busy:
+        say(f"{busy}: not asking for another")
+    return bool(busy)
 
 
 def say(msg):
@@ -357,7 +345,7 @@ def watch(args, f=None):
                          and verdict.blocked_id not in answered_lapses)
             if ((nothing_queued or rotated_now or lapse_now
                     or time.time() - last_trigger >= args.trigger_gap)
-                    and not reviewer_busy(f, state["head"])):
+                    and not held(f, state["head"])):
                 if lapse_now:
                     answered_lapses.add(verdict.blocked_id)
                 triggers += 1
@@ -396,18 +384,6 @@ def watch(args, f=None):
         time.sleep(args.interval)
 
 
-# A bare number resolves against whatever repo the process stands in, and a
-# subagent does not inherit a working directory from the prose that spawned it.
-# Two watches reported a merge for PRs in unrelated repos that way, and under
-# `merge: auto` that verdict ends the job.
-def require_address(args, forge):
-    if args.repo or os.environ.get("BABYSIT_REPO"):
-        return
-    raise AddressError(
-        f"#{args.pr} is a number, not an address, and this watch decides whether "
-        f"a PR is done. Pass --repo {forge.slug} if that is the one you mean.")
-
-
 def take_over(slug, pr):
     """Stop any older watch on the same PR and record this one.
 
@@ -442,7 +418,7 @@ def main(argv=None):
         return 64
     try:
         f = detect(args.repo)
-        require_address(args, f)
+        require_address(args.repo, f"#{args.pr} is the PR this watch decides is done", f)
         take_over(f.slug, args.pr)
         watch(args, f)
     except Finished as done:

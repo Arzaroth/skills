@@ -256,6 +256,37 @@ def bot_sections(body):
     return out
 
 
+def busy_reason(forge, head):
+    """Why not to ask for a review of `head` now, or None to go ahead.
+
+    The reviewer's commit status goes busy minutes before it writes anything, so
+    it is the only signal that a review is already running. A status that cannot
+    be read never blocks: an API error is not evidence of a review."""
+    try:
+        st = forge.reviewer_status(head)
+    except ForgeError as exc:
+        print(f"forge: cannot read the reviewer's status ({exc}); deciding without it",
+              file=os.sys.stderr)
+        return None
+    if st.stuck:
+        print(f"forge: reviewer status '{st.state}' on {head[:12]} since "
+              f"{st.at:%H:%M} looks dead; ignoring it", file=os.sys.stderr)
+    if not st.busy:
+        return None
+    return (f"the reviewer is already reviewing {head[:12]} "
+            f"({st.state} since {st.at:%H:%M:%S}, '{st.description}')")
+
+
+def require_address(repo, what, forge):
+    """A number resolves against whatever repo the process stands in. Two watches
+    once reported merges of PRs in unrelated repos that way."""
+    if repo or os.environ.get("BABYSIT_REPO"):
+        return
+    raise AddressError(
+        f"{what}: a number is not an address. "
+        f"Pass --repo {forge.slug} if that is the one you mean.")
+
+
 def post_guard(body, allow_paid=False):
     """Refuse to post anything that spends the user's money.
 

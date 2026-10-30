@@ -172,9 +172,6 @@ Cadence: bot-only, keep the 30s interval. Waiting on a human, use
 days, drive the loop with `/loop` rather than a chain of watches: each tick takes
 one snapshot and returns, so nothing depends on an agent staying alive.
 
-Note that the fix round in §3 is the opposite case. That one reads file contents,
-diffs and full thread bodies, so it belongs in a subagent regardless of length.
-
 ### Verdicts
 
 | Verdict | Do |
@@ -415,10 +412,6 @@ preconditions, not prompts:
   report instead. Merging past a verdict ships code no reviewer
   saw, and green CI plus zero threads looks identical whether or not the review
   covered the diff.
-
-  This is why a round ends with a verification watch (§4): it is what makes this
-  precondition reachable. A budget does not waive it and does not make it
-  unreachable - it bounds how many times you fix, not whether you confirm.
 - `ci` is `success` (or the repo genuinely has no checks)
 - `mergeable` is not `conflict`, and GitLab's `merge_error` is empty
 - **no rejection from this run is still open** (§3b): every bot rejection is

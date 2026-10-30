@@ -23,12 +23,10 @@ usage: prwatch.py <pr> --repo SLUG [options]
   --max-triggers N    hard cap on review requests (default 4)
   --trigger-gap SEC   min seconds between triggers (default 180)
   --no-trigger        observe only, never post
-  --no-rotate         trigger as the default account only. By default the
-                      watch rotates credentials across triggers (per-user
-                      quotas): a reviewer rate limit is recorded against the
-                      account that hit it, and the watch steps to one with quota
-                      left. Without a credentials file there is nothing to
-                      rotate to, so the default costs nothing.
+  --rotate            rotate credentials across triggers (per-user quotas): a
+                      reviewer rate limit is recorded against the account that
+                      hit it, and the watch steps to one with quota left. Off by
+                      default; every request then goes out as the user.
   --ignore A,B        logins whose comments are not "human activity"
 
 Verdicts: merged | review_done actionable=N [outside=M] | review_skipped reason=R
@@ -189,7 +187,7 @@ def parse_args(argv=None):
     p.add_argument("--trigger-after", type=int, default=300)
     p.add_argument("--trigger-gap", type=int, default=180)
     p.add_argument("--no-trigger", action="store_true")
-    p.add_argument("--rotate", action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument("--rotate", action=argparse.BooleanOptionalAction, default=False)
     p.add_argument("--ignore", default="")
     return p.parse_args(argv)
 

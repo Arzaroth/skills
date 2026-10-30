@@ -238,7 +238,7 @@ allowance.** Triggering into a rate limit makes the rate limit worse.
 ### The allowance is per account, so the limit is recorded per account
 
 `Review limit reached` says something about the identity that asked, not about
-the PR. Unless run with `--no-rotate`, `prwatch.py` writes that identity off for the window the
+the PR. With `--rotate`, `prwatch.py` writes that identity off for the window the
 reviewer stated and switches to one with quota left, **without waiting out
 `--trigger-gap`**: the gap exists to stop us asking the same account twice, and
 this is a different account's allowance. The mark outlives the process, so the

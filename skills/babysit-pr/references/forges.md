@@ -151,7 +151,7 @@ would follow the working directory rather than the host.
 CodeRabbit's quota is per user and hourly, so "Review limit reached" is a fact
 about whoever asked. `prwatch.py` records it against that identity, keyed by host
 and account with the reviewer's own stated window as the expiry (`limited_until`,
-one hour when it does not say). Two things follow, both unless the watch runs with `--no-rotate`:
+one hour when it does not say). Two things follow when the watch runs with `--rotate`:
 
 - **Moving to an account with quota left is not a repeat nudge**, so it does not
   wait out `--trigger-gap`. The gap stops us asking the *same* account twice; a

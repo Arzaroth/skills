@@ -48,7 +48,7 @@ in those files is not reconstructible from first principles.
 | `max_rounds` | unbounded | **N passes of fixing, then finish**: merge if `merge: auto`, else hand back. No extra verification pass |
 | `merge` | **auto** | `auto` merges when clean; `never` hands back instead |
 | `strategy` | repo default | `squash` or `merge` |
-| `rotate` | **on** | rotate credentials across review triggers; `--no-rotate` on the watch turns it off |
+| `rotate` | off | rotate credentials across review triggers; `--rotate` on the watch turns it on |
 | `as` | default auth | act as one named credential |
 
 ### Parameters come from the user's words, or from the defaults. Nothing else.
@@ -207,19 +207,11 @@ window is stated, say it is unknown rather than inventing one. And never truncat
 a reviewer comment before reading it - the window sits ~900 characters into a
 10 KB banner.
 
-**A rate limit is one account's, so the watch rotates by default.**
-`prctl.py creds` lists the accounts it can rotate to. The watch records the limit
-against the account that hit it and asks again as one whose quota is untouched,
-immediately - that is a different allowance, not a repeat nudge, so it does not
-wait out the trigger gap. It also refuses to start a run on an account it already
-knows is spent, and asks at once as the account it moved to. Without credentials,
-or once every account is spent, the only answer is the stated window above. Pass
-`--no-rotate` only when the user asked to trigger as themselves. Rotation never
-applies to a merge or an approval (`references/forges.md`).
-
-Measured on a live MR: rotation was left off, the user's account hit the
-limit, and the run idled 30 minutes with two untouched seats in the credentials
-file.
+**Rotation is opt-in.** A rate limit is one account's, so with `--rotate` (or
+the user's `creds`) the watch records the limit against the account that hit it
+and asks again at once as one whose quota is untouched (`prctl.py creds` lists
+them). Without it, the answer to a rate limit is the stated window above.
+Rotation never applies to a merge or an approval (`references/forges.md`).
 
 **Never spend the user's money to unblock a review.** A rate-limited CodeRabbit
 suggests `@coderabbitai review --use-credits`, which bills. That is the user's

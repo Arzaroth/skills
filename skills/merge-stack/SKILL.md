@@ -30,7 +30,7 @@ skill does to an individual PR is that skill's job, not this one's.
 | `stack` | inferred from the base chain | the PRs, bottom-up |
 | `squash` | **ask** | `off` flips the project for the run; `keep` leaves it alone |
 | `merge` | **auto** | `never` babysits to mergeable and stops without merging |
-| `creds` | auto-detected | credential names to rotate across review triggers |
+| `creds` | none | credential names to rotate across review triggers; naming any turns rotation on |
 | `stop_on` | `blocker` | `blocker` stops the run; `never` continues to the next PR |
 
 **`rounds` is not a parameter here. It is always 1.** `babysit-pr` takes a round

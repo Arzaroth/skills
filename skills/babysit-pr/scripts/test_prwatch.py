@@ -957,13 +957,11 @@ class TestAKnownSpentAccountIsNotUsed(unittest.TestCase):
                       "--no-trigger", "--rotate"])
         self.assertEqual(f.identity, "default")
 
-    def test_rotation_is_the_default(self):
-        """Opt-in rotation left a run idle on a rate limit with two untouched
-        seats in the credentials file, so it is on unless refused."""
+    def test_rotation_is_opt_in(self):
         f = FakeForge([OPEN], reviews=[SILENT], creds=["alt1"], limited=["default"])
         run_watch(f, ["1", "--after", PUSH, "--timeout", "5", "--interval", "0",
                       "--no-trigger"])
-        self.assertEqual(f.identity, "alt1")
+        self.assertEqual(f.identity, "default")
 
     def test_without_rotate_nothing_switches(self):
         f = FakeForge([OPEN], reviews=[SILENT], creds=["alt1"], limited=["default"])

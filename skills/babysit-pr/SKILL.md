@@ -89,10 +89,9 @@ If `auth=missing`, stop and tell the user which CLI to authenticate.
 **Keep the `slug` and pass it as `--repo` to every later command.** A PR number
 alone is not an address: without `--repo` the scripts would resolve it against
 whatever directory the process stands in, and they now refuse rather than guess
-(exit 64). This matters most for a subagent, which inherits no working directory
-from the prose that spawned it - telling one to "watch PR 720" once had it report
-a merge that belonged to an unrelated repo, and `merge: auto` treats that as the
-job being done. `references/forges.md` has the accepted forms.
+(exit 64). A watch that guessed once reported a merge that belonged to an
+unrelated repo, and `merge: auto` treats that as the job being done.
+`references/forges.md` has the accepted forms.
 
 No PR yet: push the branch, then
 
@@ -123,54 +122,34 @@ the polling cadence (§2).
 
 ## 2. Watch
 
-`prwatch.py` does its own filtering: the reviewer JSON stays in the script and
-only one short progress line per poll reaches a model. So context is not the
-reason to delegate a watch - **the user's session is.**
-
-**Delegate the watch to a subagent by default.**
+Run the watch under the **Monitor** tool, in this session:
 
 ```
-Run this, exactly, in the foreground, and wait for it to exit:
-  ~/.claude/skills/babysit-pr/scripts/prwatch.py <pr> --repo <slug> --expect-branch <branch> \
-    --reviewers <list> --after <iso> --timeout 1800 [--no-rotate]
+Monitor  description: "PR <pr> review/CI verdict"   timeout_ms: 1800000
+command: ~/.claude/skills/babysit-pr/scripts/prwatch.py <pr> --repo <slug> \
+           --expect-branch <branch> --reviewers <list> --after <iso>
 ```
 
-An inline watch **blocks the user's session for its whole duration**. A 540s
-watch is nine minutes in which they cannot ask you anything without killing it,
-and from their side a silent nine minutes is indistinguishable from a hang. That
-has been reported as a deadlock on a live MR. The token saving from running
-inline is real but small; the responsiveness cost is not.
+`prwatch.py` keeps progress on stderr and prints exactly one `verdict=...` line
+on stdout, then exits, so the Monitor wakes you once, with the verdict, and the
+user's session stays free in between. Its default `--timeout` (1740s) ends just
+before Monitor's 30-minute cap, so a quiet PR comes back as
+`verdict=still_waiting`, never as a killed monitor. If the Monitor reports an
+exit with no verdict line, the watch died: read its output file, then re-arm.
 
-**Run inline only for a genuinely short look** - `--timeout 120` or less, when
-you expect the answer almost immediately (confirming a merge landed, a single
-snapshot before a decision). Anything longer goes to a subagent.
+Without a Monitor tool, run the same command in the foreground with
+`--timeout 540` and re-run it on `still_waiting`.
 
-The subagent's whole job is one bounded watch reported as one line:
+One watch per PR. Starting a second one stops the first (`take_over`). Never
+write a polling loop of your own; if `prwatch.py` cannot see something you need
+to wait for, that is a missing verdict, so say so and add it there.
 
-> Run this, exactly, in the foreground, and wait for it to exit:
-> `~/.claude/skills/babysit-pr/scripts/prwatch.py <pr> --repo <slug> --expect-branch <branch> --reviewers <list> --after <iso> --timeout 1800 [--no-rotate]`
-> It prints progress on stderr and a single `verdict=...` line on stdout.
-> Report **only** that final line plus the exit code. Do not summarise the
-> progress output, do not read the PR yourself, do not fix anything.
-
-Fill in `--repo` and `--expect-branch` before you send it - **and change nothing
-else.** Substitute the `<angle-bracket>` placeholders only; the path stays
-byte-for-byte, tilde included. A subagent runs under the same allow rules you do,
-so a path you "helpfully" expanded on the way into its prompt costs it the rule
-too, and you will read the denial second-hand. A subagent starts wherever the
-harness puts it, not where you are, so "the PR in my-repo" somewhere in the
-prompt addresses nothing. The verdict line carries `repo=` and
-`url=` back: **read them.** If they are not the PR you meant, the verdict is not
-about your PR, whatever it says.
-
-Bounded on purpose, either way: no single watch can hold a PR that a human merges
-next Tuesday. `verdict=still_waiting` is not a failure, it is "watch again". The
-never-stop-before-merge invariant lives in this loop, not inside one watcher.
+The verdict line carries `repo=` and `url=`: **read them.** If they are not the
+PR you meant, the verdict is not about your PR, whatever it says.
 
 Cadence: bot-only, keep the 30s interval. Waiting on a human, use
-`--interval 300 --no-trigger` and stop nudging. For waits measured in hours or
-days, drive the loop with `/loop` rather than a chain of watches: each tick takes
-one snapshot and returns, so nothing depends on an agent staying alive.
+`--interval 300 --no-trigger`. For waits measured in days, drive the loop with
+`/loop` and `--timeout 0` (one snapshot per tick) rather than re-arming for days.
 
 ### Verdicts
 
@@ -194,7 +173,7 @@ one snapshot and returns, so nothing depends on an agent staying alive.
 | `closed` | stop, tell the user |
 | `rate_limited` (exit 4) | every account is out of quota, so no review will come before `retry_at`. Act **now**: if the user authorised paid reviews, write `@coderabbitai review --use-credits` to a file, post it with `prctl.py --repo <slug> --allow-paid comment <pr> --body-file <f>`, then watch with `--no-trigger`. Otherwise tell the user the window and the paid option in one line, and schedule the next watch at `retry_at` |
 | `review_failed` (exit 5) | the reviewer refused the request outright ("Review failed") and will not report back. Ask once more (paid if the user authorised it, after a short pause); if it fails again, stop and tell the user rather than waiting |
-| `still_waiting` | spawn another watch; count it. With `unparsed_bot_comments=`, read those comments first: they may be the verdict |
+| `still_waiting` | the watch timed out with nothing to report: re-arm it, and count it. With `unparsed_bot_comments=`, read those comments first: they may be the verdict |
 | `giveup reason=trigger_cap` | stop. Something is unreadable; do not raise the cap |
 | `giveup reason=forge_error` | the watch could not read the PR for 5 polls running. Read `error=`: a 401 under `identity=default` means the user's own login expired and only they can fix it; anything else, check the forge by hand (`prctl.py state`) before watching again. A rotated credential refused with 401 is parked and the call retried as the default on its own, so it never ends a watch |
 | `blocked=already` on any verdict | the reviewer says this head is already reviewed. Act on the verdict you have; do not re-trigger, and do not escalate to `full review` without asking |

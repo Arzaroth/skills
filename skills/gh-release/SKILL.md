@@ -176,9 +176,10 @@ Note the push time; it bounds the watch.
 Green CI is not a release: the publish step can lag the build, so the watcher
 keeps waiting until the Release object actually exists.
 
-Same subagent rule as `babysit-pr`: a single watch inside one Bash call
-(`--timeout 540`) is cheaper inline; delegate only when the wait spans several
-calls. Do not stop before the release exists or you have a blocker.
+Run it the way `babysit-pr` runs its watch: under the Monitor tool with
+`timeout_ms: 1800000` and `--timeout 1740`, so the verdict line is the one
+notification you get; without Monitor, in the foreground with `--timeout 540`.
+Do not stop before the release exists or you have a blocker.
 
 ## 8. When CI fails after the tag
 

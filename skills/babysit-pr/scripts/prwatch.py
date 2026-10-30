@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """prwatch - block until a PR/MR reaches a state worth waking an agent for.
 
-Runs in the FOREGROUND. Progress goes to stderr; the last line on stdout is a
-single KV verdict, which is the only thing a caller needs to report back.
+Progress goes to stderr; stdout carries exactly one KV verdict line, then the
+process exits. Run it under Claude Code's Monitor tool and that line is the one
+notification the agent gets.
 
 usage: prwatch.py <pr> --repo SLUG [options]
   --repo SLUG         host/owner/name, owner/name, or a remote url. REQUIRED: a
@@ -11,7 +12,8 @@ usage: prwatch.py <pr> --repo SLUG [options]
   --expect-branch B   refuse to report on a PR whose head branch is not B
   --reviewers a,b     reviewers to wait on (default coderabbit). "human" also
                       waits for an approval.
-  --timeout SEC       give up waiting and report still_waiting (default 1800).
+  --timeout SEC       give up waiting and report still_waiting (default 1740,
+                      just under the Monitor tool's 30-minute cap).
                       0 is one snapshot: it always polls once before giving up.
   --interval SEC      poll interval (default 30)
   --after ISO8601     only trust reviewer output newer than this. Set it to when
@@ -180,7 +182,7 @@ def parse_args(argv=None):
     p.add_argument("--repo", metavar="SLUG")
     p.add_argument("--expect-branch", default=None)
     p.add_argument("--reviewers", default="coderabbit")
-    p.add_argument("--timeout", type=int, default=1800)
+    p.add_argument("--timeout", type=int, default=1740)
     p.add_argument("--interval", type=int, default=30)
     p.add_argument("--after", default=None)
     p.add_argument("--max-triggers", type=int, default=4)
@@ -498,7 +500,7 @@ def main(argv=None):
         take_over(f.slug, args.pr)
         watch(args, f)
     except Finished as done:
-        print(done.line)
+        print(done.line, flush=True)
         return done.code
     except AddressError as exc:
         print(f"prwatch: {exc}", file=sys.stderr)

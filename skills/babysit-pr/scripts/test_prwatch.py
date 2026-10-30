@@ -1062,6 +1062,11 @@ class TestOneSnapshot(unittest.TestCase):
 
 
 class TestArgGuards(unittest.TestCase):
+    def test_the_default_watch_ends_before_the_monitor_kills_it(self):
+        """Monitor caps a watch at 30 minutes; a watch killed by the cap reports
+        nothing, one that times out reports still_waiting."""
+        self.assertLess(parse_args(["1"]).timeout, 1800)
+
     def test_max_triggers_zero_is_rejected_not_an_instant_giveup(self):
         with mock.patch("sys.stderr"):
             self.assertEqual(main(["1", "--max-triggers", "0"]), 64)

@@ -18,8 +18,7 @@ CLI: `prwatch.py` does, which is why it spawns no subprocess per poll.
 
 `#720` names a pull request only once you say in which repo. Both scripts used to
 fill that in from the working directory, which is a guess about intent rather
-than a statement of it - and a subagent inherits no working directory from the
-prose that spawned it. Two watches returned `verdict=merged` for PRs in
+than a statement of it. Two watches returned `verdict=merged` for PRs in
 unrelated repos that way; under `merge: auto` that verdict ends the job.
 
 So every command that names a PR requires an explicit repo:
@@ -201,6 +200,7 @@ stacked PR.
 
 ## Background processes
 
-Long poll loops must run in the **foreground** of whatever process owns them.
-Backgrounded watchers on this machine get killed by the memory guard, and a
-killed watcher looks exactly like a PR that went quiet.
+Run `prwatch.py` under the Monitor tool. Backgrounded processes on this machine
+have been killed by the memory guard, and a killed watcher used to look exactly
+like a PR that went quiet; Monitor reports the exit, so a watch that dies
+without a verdict line is visible. Re-arm it.

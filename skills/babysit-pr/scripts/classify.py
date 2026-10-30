@@ -225,12 +225,6 @@ class Verdict:
         return self.bot == "done" or self.bot in TERMINAL
 
     @property
-    def idle(self):
-        """Nothing requested and nothing said since the push, so a nudge is not
-        duplicating work already in flight."""
-        return self.in_window == 0 and self.triggers_seen == 0 and not self.running
-
-    @property
     def limit_lapsed(self):
         """A rate-limit notice whose stated window is over. It stays the newest
         bot comment until the next review, so it says nothing about the quota

@@ -163,6 +163,8 @@ def run_watch(forge, argv, budget=None, marks=None, now=None, seen=None, bases=N
          mock.patch.object(prwatch, "reported_once", side_effect=once), \
          mock.patch.object(prwatch, "swap_base", side_effect=swap), \
          mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+        if "--trigger-after" not in argv:
+            argv = [*argv, "--trigger-after", "0"]
         args = parse_args(argv)
         try:
             prwatch.watch(args)
@@ -457,18 +459,43 @@ class TestHumanSignals(unittest.TestCase):
 
 
 class TestTriggering(unittest.TestCase):
-    def test_first_poll_does_not_trigger_a_queued_review(self):
-        """The caller just triggered on create or after a push; nudging now would
-        spend a quota slot on a review that is already queued.
-
-        The fixture must show the review IS queued - bot output since the push.
-        It used to be SILENT, which is the opposite case and made this test pass
-        for the wrong reason."""
-        queued = [review("coderabbitai", "2026-01-01T01:00:00Z", "## Walkthrough\nstuff")]
-        f = FakeForge([OPEN], reviews=[queued])
-        run_watch(f, ["1", "--after", PUSH, "--timeout", "1", "--interval", "0",
-                      "--trigger-gap", "300"])
+    def test_the_reviewer_gets_the_grace_to_start_on_its_own(self):
+        """Reviewers review on push; a request inside the grace spends quota on
+        a review that is about to start anyway."""
+        f = FakeForge([OPEN], reviews=[SILENT])
+        run_watch(f, ["1", "--timeout", "200", "--interval", "10",
+                      "--trigger-after", "300"])
         self.assertEqual(f.comments, [])
+
+    def test_silence_past_the_grace_gets_one_request(self):
+        f = FakeForge([OPEN], reviews=[SILENT])
+        run_watch(f, ["1", "--timeout", "400", "--interval", "10",
+                      "--trigger-after", "300", "--trigger-gap", "3000"])
+        self.assertEqual(f.comments, ["@coderabbitai review"])
+
+    def test_the_grace_counts_from_the_push_not_the_watch(self):
+        """A watch re-armed long after the push must not wait the grace again."""
+        f = FakeForge([OPEN], reviews=[SILENT])
+        now = datetime(2026, 1, 1, 0, 30, tzinfo=timezone.utc)
+        run_watch(f, ["1", "--after", PUSH, "--timeout", "5", "--interval", "1",
+                      "--trigger-after", "300"], now=now)
+        self.assertEqual(len(f.comments), 1)
+
+    def test_a_walkthrough_inside_the_grace_is_not_nudged(self):
+        walkthrough = [review("coderabbitai", "2026-01-01T01:00:00Z", "## Walkthrough\nstuff")]
+        f = FakeForge([OPEN], reviews=[walkthrough])
+        run_watch(f, ["1", "--after", PUSH, "--timeout", "60", "--interval", "1",
+                      "--trigger-after", "300"])
+        self.assertEqual(f.comments, [])
+
+    def test_disabled_auto_review_is_asked_at_once(self):
+        """It will never start on its own, so the grace buys nothing."""
+        off = [review("coderabbitai", "2026-01-01T01:00:00Z",
+                      "Auto reviews are disabled on base/target branches other than the default")]
+        f = FakeForge([OPEN], reviews=[off])
+        run_watch(f, ["1", "--after", PUSH, "--timeout", "5", "--interval", "1",
+                      "--trigger-after", "300"])
+        self.assertEqual(len(f.comments), 1)
 
     def test_a_pending_request_is_not_idle(self):
         """Regression: the skill triggered at 21:32:39, the watcher's first
@@ -497,25 +524,6 @@ class TestTriggering(unittest.TestCase):
         run_watch(f, ["1", "--after", PUSH, "--timeout", "5", "--interval", "0",
                       "--trigger-gap", "3000"])
         self.assertEqual(len(f.comments), 1, "genuinely idle, so nudge")
-
-    def test_triggers_at_once_when_nothing_is_queued(self):
-        """Measured on a live MR: the skill pushed and watched without
-        triggering, so the 180s "a review is already queued" grace was 180s of
-        nothing. With no bot output since the push, there is nothing to wait for."""
-        f = FakeForge([OPEN], reviews=[SILENT])
-        run_watch(f, ["1", "--after", PUSH, "--timeout", "1", "--interval", "0",
-                      "--trigger-gap", "3000"])
-        self.assertEqual(len(f.comments), 1, "must nudge on the first poll")
-
-    def test_the_grace_still_applies_once_the_bot_has_spoken(self):
-        """A walkthrough since the push means a review IS in flight; nudging then
-        spends a quota slot on work already happening."""
-        walkthrough = [review("coderabbitai", "2026-01-01T01:00:00Z",
-                              "## Walkthrough\nstuff")]
-        f = FakeForge([OPEN], reviews=[walkthrough])
-        run_watch(f, ["1", "--after", PUSH, "--timeout", "5", "--interval", "0",
-                      "--trigger-gap", "3000"])
-        self.assertEqual(f.comments, [], "a queued review must not be nudged")
 
     def test_never_triggers_while_a_review_is_running(self):
         running = [review("coderabbitai", "2026-01-01T01:00:00Z",
@@ -551,6 +559,15 @@ class TestTriggering(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(len(f.comments), 3, "the cap is what stopped a waiter "
                                              "posting ~50 requests on one MR")
+
+    def test_a_spent_budget_only_ends_a_watch_that_wants_to_ask(self):
+        """The review can still arrive on its own; giving up on the first poll
+        would throw that away."""
+        f = FakeForge([OPEN], reviews=[SILENT])
+        line, _ = run_watch(f, ["1", "--after", PUSH, "--timeout", "60", "--interval", "1",
+                                "--trigger-gap", "3000", "--max-triggers", "2"],
+                            budget={(1, "h1"): 2})
+        self.assertIn("verdict=still_waiting", line)
 
     def test_no_trigger_never_posts(self):
         f = FakeForge([OPEN], reviews=[SILENT])

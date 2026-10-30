@@ -437,12 +437,11 @@ keep waiting rather than triggering.
 
 ### Triggering
 
-`@coderabbitai review` for an incremental review of new commits,
-`@coderabbitai full review` to re-review the whole diff from scratch.
-
-Bots commonly skip PRs whose base is **not the repository's default branch**,
-which is exactly the stacked-PR case. On a stacked PR, always post an explicit
-trigger after opening, or the bot will silently never review it.
+CodeRabbit reviews on push, so `prwatch.py` asks only as a fallback: once
+`--trigger-after` seconds pass after the push with no request and no verdict,
+and at once on `needsreq` - CodeRabbit skips bases that are not the default
+branch, which is every stacked PR. `@coderabbitai review` asks for an
+incremental review, `@coderabbitai full review` re-reads the whole diff.
 
 ## Quotas and credential rotation
 

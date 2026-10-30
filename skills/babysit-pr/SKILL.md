@@ -1,6 +1,6 @@
 ---
 name: babysit-pr
-description: "Open a pull/merge request and stay with it until it merges: trigger the reviewers, watch for their verdict, work each round of findings, push, re-trigger, and merge when it is clean. Handles AI reviewers (CodeRabbit) and human maintainers, on GitHub (gh) and GitLab (glab). Use when asked to 'open a PR and babysit it', 'ship this and see it through', 'get this PR merged', 'watch the PR until it lands', or '/babysit-pr'. Also the review-and-merge half of ship-feature-pipeline."
+description: "Open a pull/merge request and stay with it until it merges: watch for the reviewers' verdict and CI, work each round of findings, push, and merge when it is clean. Handles AI reviewers (CodeRabbit) and human maintainers, on GitHub (gh) and GitLab (glab). Use when asked to 'open a PR and babysit it', 'ship this and see it through', 'get this PR merged', 'watch the PR until it lands', or '/babysit-pr'. Also the review-and-merge half of ship-feature-pipeline."
 ---
 
 # Babysit a PR
@@ -188,7 +188,7 @@ one snapshot and returns, so nothing depends on an agent staying alive.
 | `approved` | §5 |
 | `review_skipped reason=too_many_files` | terminal. Tell the user, fall back to a local review (`/code-review` or the thermo-nuclear skill), then §5 |
 | `credits_offered=1` on any verdict | the reviewer offered a **paid** way past its rate limit. Report it, never take it - see below |
-| `conflict` | rebase the head branch, resolve, push, re-trigger, watch again |
+| `conflict` | rebase the head branch, resolve, push, watch again |
 | `ci_failed` | a required check failed on the head (reported once per head). Read the job log: fix and push, or, if it is an infrastructure flake, re-run the job and watch again |
 | `base_moved` | commits landed on the base that touch `files=` of this PR's files (`sample=` names some). Rebase onto the new base, check the change still fits it (the `rebase-and-adapt` skill does both), push, watch again |
 | `closed` | stop, tell the user |
@@ -233,17 +233,17 @@ Always pass `--after <push time>`. Without it the watcher cannot anchor a verdic
 to your head and appends `stale_risk=1`, meaning the findings may describe code
 you already replaced. Never act on a `stale_risk=1` verdict.
 
-**Do not ask for a review that is already running.** `prctl.py trigger` reads
-the reviewer's commit status on the head first and prints `skipped: the reviewer
-is already reviewing ...` instead of posting; the watcher does the same before
-each nudge. A skip is the outcome you wanted, not a failure: watch for the
-verdict. Never reach for `--force` to get past it - it exists for a status you
-have confirmed is wrong, and a stuck one is already ignored after 30 minutes.
-`references/ai-reviewers.md` has why this is the one signal that is not prose.
+**Do not ask for a review yourself.** Reviewers review on push. The watch asks
+only as a fallback: when nobody has asked and nothing has come back
+`--trigger-after` seconds (default 300) after the push, at once when the
+reviewer says auto review is off (it is for non-default bases, so stacked PRs
+get asked straight away), and never while the reviewer's commit status says it
+is already reviewing the head. If you do ask by hand, `prctl.py trigger` makes
+the same busy check and prints `skipped: ...` instead of posting; a skip is the
+outcome you wanted. `--force` is for a status you have confirmed is wrong.
 
-So after a push, re-trigger and watch again with a correct `--after` - **while
-rounds remain**. Once the budget is spent, do not re-trigger and do not watch:
-go to §5 and finish (§4).
+So after a push, watch again with a correct `--after` - **while rounds remain**.
+Once the budget is spent, do not watch: go to §5 and finish (§4).
 
 ## 3. Work the round
 
@@ -251,7 +251,7 @@ go to §5 and finish (§4).
 
 **Findings arriving does not authorise a round.** Count the rounds you have
 already *fixed*. If that equals `max_rounds`, this verdict is the end of the job:
-do **not** fix, do **not** push, do **not** re-trigger. Go to §5 and finish.
+do **not** fix, do **not** push, do **not** watch again. Go to §5 and finish.
 
 Those findings are not "left unaddressed" - they never entered a round. They came
 back from verifying a round that was already complete, and the budget says that

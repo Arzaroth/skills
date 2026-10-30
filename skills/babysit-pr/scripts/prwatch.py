@@ -17,6 +17,9 @@ usage: prwatch.py <pr> --repo SLUG [options]
   --after ISO8601     only trust reviewer output newer than this. Set it to when
                       you last pushed; without it a verdict cannot be anchored to
                       your head and the result carries stale_risk=1.
+  --trigger-after SEC ask for a review only if none was asked for and none came
+                      back this long after the push (default 300): reviewers
+                      review on push, so asking is the fallback
   --max-triggers N    hard cap on review requests (default 4)
   --trigger-gap SEC   min seconds between triggers (default 180)
   --no-trigger        observe only, never post
@@ -152,6 +155,15 @@ def held(f, head):
     return bool(busy)
 
 
+def _epoch(iso):
+    if not iso:
+        return None
+    try:
+        return datetime.fromisoformat(iso.strip().replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
 def say(msg):
     print(f"prwatch: {msg}", file=sys.stderr, flush=True)
 
@@ -174,6 +186,7 @@ def parse_args(argv=None):
     p.add_argument("--interval", type=int, default=30)
     p.add_argument("--after", default=None)
     p.add_argument("--max-triggers", type=int, default=4)
+    p.add_argument("--trigger-after", type=int, default=300)
     p.add_argument("--trigger-gap", type=int, default=180)
     p.add_argument("--no-trigger", action="store_true")
     p.add_argument("--rotate", action=argparse.BooleanOptionalAction, default=True)
@@ -207,13 +220,13 @@ def watch(args, f=None):
     triggered_as = None
 
     start = time.time()
+    pushed = _epoch(args.after)
+    anchor = min(start, pushed) if pushed is not None else start
     # The cap is per PR+head, not per process. It used to reset on every watch,
     # so a chain of re-spawns multiplied it: six triggers went up on a live MR
     # between two watches, and refused attempts still count against the quota.
     triggers = 0
-    # Starts at `start`, not 0: the caller has just triggered a review (on PR
-    # creation, or after the push that ended the last round), so nudging on the
-    # first poll would spend a quota slot on a review already queued.
+    # A request someone else posted is timed from the start of this watch.
     last_trigger = start
     baseline_ids = baseline_unresolved = None
     rebaseline_unresolved = False
@@ -394,23 +407,23 @@ def watch(args, f=None):
                 fields["credits_offered"] = 1
             finish("rate_limited", **fields)
 
-        # Nudge, unless the reviewer has told us not to bother (see Verdict.may_trigger).
+        # Reviewers review on push, so a request is the fallback: the first one
+        # goes out only once nobody has asked and nothing has come back for
+        # --trigger-after seconds. A reviewer that says auto review is off, or a
+        # rate-limit window that has just ended, will not start on its own.
         if want_bot and not args.no_trigger and (verdict.may_trigger or rotated_now):
-            if triggers >= args.max_triggers:
-                finish("giveup", reason="trigger_cap", triggers=triggers,
-                               bot=verdict.bot, head=state["head"])
-            # The gap exists because the caller normally triggers before the
-            # watch starts, so an immediate nudge would spend a slot on a review
-            # already queued. Skip it only when the PR is genuinely idle - see
-            # Verdict.idle. Testing bot output alone was not enough: a request is
-            # a HUMAN comment, so right after a trigger the bot is still silent
-            # and that read as idle, posting a second trigger 20 seconds later.
-            nothing_queued = triggers == 0 and verdict.idle
+            asked = triggers > 0 or verdict.triggers_seen > 0
+            now = time.time()
+            due = ((now - last_trigger >= args.trigger_gap) if asked
+                   else now - anchor >= args.trigger_after)
             lapse_now = (verdict.limit_lapsed
                          and verdict.blocked_id not in answered_lapses)
-            if ((nothing_queued or rotated_now or lapse_now
-                    or time.time() - last_trigger >= args.trigger_gap)
-                    and not held(f, state["head"])):
+            wanted = (due or rotated_now or lapse_now
+                      or (verdict.blocked == "needsreq" and not asked))
+            if wanted and triggers >= args.max_triggers:
+                finish("giveup", reason="trigger_cap", triggers=triggers,
+                       bot=verdict.bot, head=state["head"])
+            if wanted and not held(f, state["head"]):
                 if lapse_now:
                     answered_lapses.add(verdict.blocked_id)
                 triggers += 1

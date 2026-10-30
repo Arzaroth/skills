@@ -75,11 +75,10 @@ class TestOurOwnNudgesAreNotHumanActivity(unittest.TestCase):
         self.assertEqual(classify(self.trigger()).human_ids, [])
 
     def test_it_still_counts_as_a_review_already_requested(self):
-        """Dropping it from human activity must not make the PR look idle, or
-        the watcher nudges again on top of the nudge it just filtered out."""
+        """Dropping it from human activity must not hide the request, or the
+        watcher nudges again on top of the nudge it just filtered out."""
         v = classify(self.trigger(), after="2026-09-13T18:00:00Z")
         self.assertEqual(v.triggers_seen, 1)
-        self.assertFalse(v.idle, "a queued review is not an idle PR")
 
     def test_a_real_comment_from_the_same_person_still_counts(self):
         v = classify(self.trigger(body="this needs a second look at the index"))
@@ -406,9 +405,8 @@ class TestARunningReviewIgnoresTheWindow(unittest.TestCase):
         self.assertTrue(v.running)
         self.assertEqual(v.in_window, 0, "it is genuinely outside the verdict window")
 
-    def test_it_is_not_idle_and_must_not_be_nudged(self):
+    def test_it_must_not_be_nudged(self):
         v = classify(self.RUNNING, after=self.PUSH_AFTER)
-        self.assertFalse(v.idle)
         self.assertFalse(v.may_trigger,
                          "nudging a running review is refused and burns quota")
 

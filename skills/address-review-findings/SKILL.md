@@ -92,8 +92,8 @@ did not raise, do not restyle.
 
 **reject** - the finding is wrong, already handled, out of the PR's scope, or
 proposes a worse design. Do not touch the code. Reply on that exact thread with
-the concrete reason, and ask the reviewer to either counter it or resolve the
-thread. A rejection with no stated reason is not a rejection, it is ignoring it.
+the concrete reason. A rejection with no stated reason is not a rejection, it is
+ignoring it.
 
 **escalate** - the finding is real but fixing it is a design decision, widens
 the PR's scope, or contradicts an instruction from the user. Reply saying so,
@@ -140,9 +140,11 @@ the refusal.
 
 - **fixed**: reply with what changed, one or two lines, naming the commit if
   useful. Resolving your own fixed thread is fine.
-- **rejected**: reply with the reason. **Do not resolve it.** Closing a thread
-  you argued with removes the reviewer's chance to answer. Resolving is the
-  reviewer's call.
+- **rejected, bot thread**: reply with the reason, then resolve it. A bot never
+  comes back to resolve a thread you argued with, so leaving it open only blocks
+  the merge; the reason stays on the record for anyone reading later.
+- **rejected, human thread**: reply with the reason and leave it open. Resolving
+  is their call, and closing it erases their objection without them knowing.
 - **escalated**: reply, leave open.
 
 **Run every reply through `unslop` before posting**, per the rule owned by

@@ -246,19 +246,16 @@ and every rejection and escalation.
 
 Escalations go to the user as they happen, not at the end.
 
-## 3b. Settle the rejections
+## 3b. Rejections
 
-A rejection is an open argument and §5 will not merge over one. Human thread:
-wait for them. Bot thread: spawn a fresh arbiter subagent, because a bot never
-returns to resolve a thread you argued with and auto-merge would deadlock.
-
-Follow `references/settling-rejections.md` - it has the arbiter prompt and the
-rules that keep the verdict independent.
+`address-review-findings` replies to a rejected bot finding with its reason and
+resolves the thread. A rejected **human** finding stays open until that person
+answers or resolves it, and §5 will not merge over it.
 
 ## 4. Loop
 
-**One round** = collect unresolved threads, fix or reject each, settle the
-rejections (§3b), push once, answer every thread. **The push ends the round.**
+**One round** = collect unresolved threads, fix or reject each, push once,
+answer every thread. **The push ends the round.**
 
 ### What a round budget bounds
 
@@ -281,8 +278,8 @@ round looks like, not a lucky result.
 
 `unresolved=0` is therefore **never waived**, by a budget or by anything else. If
 threads are still open after a round, that round is unfinished: finish it. The
-one exception is an **escalation** (§3b) - a disagreement only the user can
-settle. That is a question for them, so it blocks the merge and gets reported.
+exceptions are an **escalation** - a disagreement only the user can settle -
+and a rejected human thread awaiting its author (§3b). That is a question for them, so it blocks the merge and gets reported.
 
 ### The budget and a fresh verdict cannot both be satisfied
 
@@ -389,11 +386,9 @@ preconditions, not prompts:
 - `mergeable` is not `conflict`, and GitLab's `merge_error` is empty
 - `merge_state` is not `behind` (GitHub) or `need_rebase` (GitLab): rebase,
   push, and wait for green CI again first
-- **no rejection from this run is still open** (§3b): every bot rejection is
-  settled - either the reviewer accepted it and the thread is resolved, or an
-  arbiter returned `resolved` - and no human rejection is awaiting its author.
-  An `escalated` rejection blocks the merge. Merging over an open argument is
-  overruling a reviewer silently.
+- **no human rejection is awaiting its author, and no escalation is open**
+  (§3b). Merging over an open argument with a person is overruling them
+  silently.
 - if a human reviewer is assigned: they approved. A bot's clean pass does not
   substitute for a human whose approval the repo asked for.
 
@@ -419,7 +414,7 @@ Never use `--as` or `--rotate` on a merge. See `references/forges.md`.
 - PR url, final state, merge commit
 - rounds run, **against the budget** if one was set
 - findings fixed / rejected / escalated
-- every rejection the arbiter upheld, and every one still open
+- every rejection, with its reason, and which are still open
 - **whether the verdict covers the current head.** If not, name the commits that
   landed after it and say they are unreviewed. Do not bury this - and do not
   present it as a finished job when one more watch would have settled it.

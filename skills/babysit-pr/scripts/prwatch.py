@@ -31,6 +31,7 @@ usage: prwatch.py <pr> --repo SLUG [options]
 Verdicts: merged | review_done actionable=N [outside=M] | review_skipped reason=R
           review_unread unparsed_bot_comments=N (reviewed, verdict not understood)
           human_activity author=X | new_threads | approved | closed | conflict
+          ci_failed ci=S (once per head) | base_moved files=N sample=A,B
           still_waiting | giveup reason=R
           rate_limited retry_in= retry_at= credits_offered=1 (every account spent)
           review_failed (the reviewer refused the request outright)
@@ -57,6 +58,63 @@ BUDGET_TTL = 14 * 86400
 # Consecutive polls that could not read the PR before the watch says so. A blip
 # recovers well inside this; a dead token or a revoked project never does.
 MAX_READ_FAILURES = 5
+
+
+CI_FAILED = {"failure", "error", "failed", "canceled", "cancelled"}
+
+
+def _pr_key(slug, pr):
+    return re.sub(r"[^A-Za-z0-9._-]", "-", f"{slug}#{pr}")
+
+
+def reported_once(slug, pr, key):
+    """True the first time `key` is reported for this PR, across watches, so a
+    re-armed watch does not hand back the same failure the agent already chose
+    to live with."""
+    path = STATE_DIR / (_pr_key(slug, pr) + ".reported")
+    try:
+        seen = set(path.read_text().split()) if path.exists() else set()
+        if key in seen:
+            return False
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as fh:
+            fh.write(key + "\n")
+    except OSError as exc:
+        say(f"cannot persist what was reported ({exc})")
+    return True
+
+
+def swap_base(slug, pr, sha):
+    """Record the base tip this PR was last seen against; return the previous one."""
+    path = STATE_DIR / (_pr_key(slug, pr) + ".base")
+    try:
+        old = path.read_text().strip() if path.exists() else ""
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        path.write_text(sha)
+    except OSError as exc:
+        say(f"cannot persist the base tip ({exc})")
+        return ""
+    return old
+
+
+def base_moved(f, pr, state):
+    """Files this PR touches that commits landed on its base since last seen."""
+    new = state.get("base_sha")
+    if not new:
+        return None
+    old = swap_base(f.slug, pr, new)
+    if not old or old == new:
+        return None
+    try:
+        touched = sorted(f.pr_files(pr) & f.compare_files(old, new))
+    except ForgeError as exc:
+        say(f"cannot compare {old[:12]}..{new[:12]} ({exc}); skipping the base check")
+        return None
+    if not touched:
+        say(f"{state['base']} moved to {new[:12]} without touching this PR's files")
+        return None
+    return {"base": state["base"], "moved_to": new[:12], "files": len(touched),
+            "sample": ",".join(touched[:3]), "head": state["head"]}
 
 
 def trigger_budget_path(slug, pr, head):
@@ -226,6 +284,12 @@ def watch(args, f=None):
             finish("closed", **({"already": 1} if first_poll else {}))
         if state["mergeable"] == "conflict":
             finish("conflict", head=state["head"], base=state["base"])
+        if (state["ci"] in CI_FAILED
+                and reported_once(f.slug, args.pr, f"ci:{state['head']}")):
+            finish("ci_failed", ci=state["ci"], head=state["head"])
+        moved = base_moved(f, args.pr, state)
+        if moved:
+            finish("base_moved", **moved)
 
         verdict = classify(comments, head=state["head"], after=args.after, ignore=ignore,
                            now=datetime.fromtimestamp(time.time(), timezone.utc))
@@ -255,14 +319,15 @@ def watch(args, f=None):
                                was=baseline_unresolved)
 
         if want_human and f.approvals(args.pr):
-            finish("approved", unresolved=unresolved)
+            finish("approved", unresolved=unresolved, merge_state=state["merge_state"])
 
         if want_bot:
             if verdict.bot == "done":
                 outside = {"outside": verdict.outside} if verdict.outside else {}
                 finish("review_done", actionable=verdict.actionable, **outside,
-                               unresolved=unresolved, ci=state["ci"],
-                               head=state["head"], stale_risk=verdict.stale_risk)
+                       unresolved=unresolved, ci=state["ci"],
+                       merge_state=state["merge_state"],
+                       head=state["head"], stale_risk=verdict.stale_risk)
             if verdict.bot == "skip":
                 finish("review_skipped", reason=verdict.reason,
                                head=state["head"])

@@ -14,7 +14,7 @@ from unittest import mock
 import forge
 from forge import (AddressError, ForgeError, GitHubForge, GitLabForge,
                    PaidActionRefused, json_stream, parse_remote, parse_target,
-                   post_guard)
+                   github_ci, post_guard)
 
 
 class TestParseRemote(unittest.TestCase):
@@ -249,6 +249,46 @@ GL_DISCUSSIONS = [
 ]
 
 
+def check_run(name, conclusion, required=True, status="COMPLETED"):
+    return {"__typename": "CheckRun", "name": name, "status": status,
+            "conclusion": conclusion, "isRequired": required}
+
+
+def rollup(state, *contexts):
+    return {"state": state, "contexts": {"nodes": list(contexts)}}
+
+
+class TestGitHubCIFollowsRequiredChecks(unittest.TestCase):
+    def test_a_failing_optional_check_is_not_a_failure(self):
+        r = rollup("FAILURE", check_run("lint", "SUCCESS"),
+                   check_run("nightly-perf", "FAILURE", required=False))
+        self.assertEqual(github_ci(r), "success")
+
+    def test_a_failing_required_check_is(self):
+        r = rollup("FAILURE", check_run("test", "FAILURE"), check_run("lint", "SUCCESS"))
+        self.assertEqual(github_ci(r), "failure")
+
+    def test_a_required_check_still_running_is_pending(self):
+        r = rollup("PENDING", check_run("test", None, status="IN_PROGRESS"))
+        self.assertEqual(github_ci(r), "pending")
+
+    def test_a_required_commit_status_counts_too(self):
+        r = rollup("FAILURE", {"__typename": "StatusContext", "context": "ci/legacy",
+                               "state": "ERROR", "isRequired": True})
+        self.assertEqual(github_ci(r), "failure")
+
+    def test_without_required_checks_the_rollup_decides(self):
+        r = rollup("FAILURE", check_run("test", "FAILURE", required=False))
+        self.assertEqual(github_ci(r), "failure")
+        self.assertEqual(github_ci({}), "none")
+
+    def test_state_carries_the_base_tip(self):
+        f = GitHubForge("github.com", "o/r")
+        pr = {**GH_PR, "baseRef": {"target": {"oid": "base999"}}}
+        with mock.patch.object(f, "_pr", return_value=pr):
+            self.assertEqual(f.state(39)["base_sha"], "base999")
+
+
 class TestGitLabShaping(unittest.TestCase):
     def setUp(self):
         self.f = GitLabForge("gl.example.com", "Group/repo")
@@ -263,6 +303,15 @@ class TestGitLabShaping(unittest.TestCase):
         self.assertEqual(s["state"], "open", "must match github's vocabulary")
         self.assertEqual(s["mergeable"], "true")
         self.assertEqual((s["threads_total"], s["unresolved"]), (2, 1))
+
+    def test_state_carries_the_target_branch_tip(self):
+        def api(path, **_):
+            if path == "repository/branches/master":
+                return {"commit": {"id": "tip777"}}
+            return GL_MR
+        with mock.patch.object(self.f, "_api", side_effect=api), \
+             mock.patch.object(self.f, "_discussions", return_value=[]):
+            self.assertEqual(self.f.state(691)["base_sha"], "tip777")
 
     def test_conflicts_reported_as_conflict(self):
         with mock.patch.object(self.f, "_api", return_value={**GL_MR, "has_conflicts": True}), \

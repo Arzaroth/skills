@@ -101,6 +101,15 @@ class FakeForge:
         self.rotations += 1
         return self.use_credential(self.fresh_credential() or self.identity)
 
+    files = {"app.py", "README.md"}
+    base_changes = set()
+
+    def pr_files(self, pr):
+        return self.files
+
+    def compare_files(self, old, new):
+        return self.base_changes
+
 
 class FakeClock:
     """Virtual time, so a 30-minute watch runs in microseconds. Without this the
@@ -116,7 +125,7 @@ class FakeClock:
         self.now += max(seconds, 1)
 
 
-def run_watch(forge, argv, budget=None, marks=None, now=None):
+def run_watch(forge, argv, budget=None, marks=None, now=None, seen=None, bases=None):
     """Run the watcher with a mocked forge, a virtual clock, and an in-memory
     stand-in for the git-config trigger budget (shared across watches when the
     caller passes the same dict)."""
@@ -127,6 +136,19 @@ def run_watch(forge, argv, budget=None, marks=None, now=None):
     # mark_limited writes the store that fresh_credential reads; the fake has to
     # keep that coupling or a spent account looks available again.
     limits = marks if marks is not None else []
+    reported = seen if seen is not None else set()
+    tips = bases if bases is not None else {}
+
+    def once(slug, pr, key):
+        if (pr, key) in reported:
+            return False
+        reported.add((pr, key))
+        return True
+
+    def swap(slug, pr, sha):
+        old, tips[pr] = tips.get(pr, ""), sha
+        return old
+
     with mock.patch.object(prwatch, "detect", return_value=forge), \
          mock.patch.object(prwatch, "mark_limited",
                            side_effect=lambda host, name, until:
@@ -138,6 +160,8 @@ def run_watch(forge, argv, budget=None, marks=None, now=None):
          mock.patch.object(prwatch, "record_trigger",
                            side_effect=lambda slug, pr, head, n:
                            spent.__setitem__((pr, head), n)), \
+         mock.patch.object(prwatch, "reported_once", side_effect=once), \
+         mock.patch.object(prwatch, "swap_base", side_effect=swap), \
          mock.patch("sys.stdout"), mock.patch("sys.stderr"):
         args = parse_args(argv)
         try:
@@ -182,6 +206,94 @@ class TestTerminalStates(unittest.TestCase):
         line, _ = run_watch(f, ["1", "--after", PUSH, "--no-trigger"])
         self.assertIn("verdict=review_skipped", line)
         self.assertIn("reason=too_many_files", line)
+
+
+class TestCIFailureEndsTheWatch(unittest.TestCase):
+    WATCH = ["1", "--after", PUSH, "--timeout", "60", "--interval", "0", "--no-trigger"]
+
+    def test_a_red_pipeline_is_reported_without_waiting_for_the_review(self):
+        line, code = run_watch(FakeForge([{**OPEN, "ci": "failure"}]), self.WATCH)
+        self.assertIn("verdict=ci_failed", line)
+        self.assertIn("head=h1", line)
+        self.assertEqual(code, 0)
+
+    def test_gitlab_vocabulary_counts_too(self):
+        line, _ = run_watch(FakeForge([{**OPEN, "ci": "failed"}]), self.WATCH)
+        self.assertIn("verdict=ci_failed", line)
+
+    def test_a_failure_turning_up_mid_watch_is_reported(self):
+        f = FakeForge([{**OPEN, "ci": "pending"}, {**OPEN, "ci": "failure"}])
+        line, _ = run_watch(f, self.WATCH)
+        self.assertIn("verdict=ci_failed", line)
+
+    def test_running_ci_does_not_end_the_watch(self):
+        line, _ = run_watch(FakeForge([{**OPEN, "ci": "pending"}]), self.WATCH)
+        self.assertIn("verdict=still_waiting", line)
+
+    def test_a_failure_is_reported_once_per_head(self):
+        """The agent may judge it a flake and wait for the review anyway; the
+        re-armed watch must not hand the same failure straight back."""
+        seen = set()
+        run_watch(FakeForge([{**OPEN, "ci": "failure"}]), self.WATCH, seen=seen)
+        line, _ = run_watch(FakeForge([{**OPEN, "ci": "failure"}], reviews=[CLEAN]),
+                            self.WATCH, seen=seen)
+        self.assertIn("verdict=review_done", line)
+
+    def test_a_new_head_is_a_new_failure(self):
+        seen = set()
+        run_watch(FakeForge([{**OPEN, "ci": "failure"}]), self.WATCH, seen=seen)
+        line, _ = run_watch(FakeForge([{**OPEN, "ci": "failure", "head": "h2"}]),
+                            self.WATCH, seen=seen)
+        self.assertIn("verdict=ci_failed", line)
+
+
+class TestBaseMovesUnderThePR(unittest.TestCase):
+    WATCH = ["1", "--after", PUSH, "--timeout", "60", "--interval", "0", "--no-trigger"]
+
+    def forge(self, tips, changed):
+        f = FakeForge([{**OPEN, "base_sha": t} for t in tips])
+        f.base_changes = set(changed)
+        return f
+
+    def test_base_commits_touching_the_pr_files_end_the_watch(self):
+        line, code = run_watch(self.forge(["b1", "b2"], {"app.py", "other.py"}), self.WATCH)
+        self.assertIn("verdict=base_moved", line)
+        self.assertIn("files=1", line)
+        self.assertIn("sample=app.py", line)
+        self.assertEqual(code, 0)
+
+    def test_base_commits_elsewhere_are_not_news(self):
+        line, _ = run_watch(self.forge(["b1", "b2"], {"other.py"}), self.WATCH)
+        self.assertIn("verdict=still_waiting", line)
+
+    def test_the_first_sighting_only_records_the_base(self):
+        line, _ = run_watch(self.forge(["b1"], {"app.py"}), self.WATCH)
+        self.assertIn("verdict=still_waiting", line)
+
+    def test_a_move_between_two_watches_is_caught(self):
+        bases = {}
+        run_watch(self.forge(["b1"], {"app.py"}), self.WATCH, bases=bases)
+        line, _ = run_watch(self.forge(["b2"], {"app.py"}), self.WATCH, bases=bases)
+        self.assertIn("verdict=base_moved", line)
+
+    def test_a_move_is_reported_once(self):
+        bases = {}
+        run_watch(self.forge(["b1", "b2"], {"app.py"}), self.WATCH, bases=bases)
+        line, _ = run_watch(self.forge(["b2"], {"app.py"}), self.WATCH, bases=bases)
+        self.assertIn("verdict=still_waiting", line)
+
+    def test_a_failed_compare_does_not_kill_the_watch(self):
+        class Broken(FakeForge):
+            def compare_files(self, old, new):
+                raise ForgeError("502")
+        f = Broken([{**OPEN, "base_sha": "b1"}, {**OPEN, "base_sha": "b2"}])
+        line, _ = run_watch(f, self.WATCH)
+        self.assertIn("verdict=still_waiting", line)
+
+    def test_the_review_verdict_says_whether_the_branch_is_behind(self):
+        line, _ = run_watch(FakeForge([{**OPEN, "merge_state": "behind"}], reviews=[CLEAN]),
+                            self.WATCH)
+        self.assertIn("merge_state=behind", line)
 
 
 class TestWaiting(unittest.TestCase):

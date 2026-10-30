@@ -81,11 +81,15 @@ creds                             credential names usable for this host
 `state` prints:
 
 ```
-number= url= head= head_branch= base= state= draft= ci= mergeable=
+number= url= head= head_branch= base= base_sha= state= draft= ci= mergeable=
 merge_state= threads_total= unresolved=
 ```
 
 plus, on GitLab: `rebase_in_progress= merge_error= blocking_discussions_resolved= changes=`.
+
+`ci` on GitHub is judged on the base branch's required checks when it has any,
+so a failing optional check does not read as a failure. GitLab's pipeline status
+already ignores `allow_failure` jobs. `base_sha` is the base branch's tip.
 
 `threads` records are uniform across forges:
 

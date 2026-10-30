@@ -189,6 +189,8 @@ one snapshot and returns, so nothing depends on an agent staying alive.
 | `review_skipped reason=too_many_files` | terminal. Tell the user, fall back to a local review (`/code-review` or the thermo-nuclear skill), then §5 |
 | `credits_offered=1` on any verdict | the reviewer offered a **paid** way past its rate limit. Report it, never take it - see below |
 | `conflict` | rebase the head branch, resolve, push, re-trigger, watch again |
+| `ci_failed` | a required check failed on the head (reported once per head). Read the job log: fix and push, or, if it is an infrastructure flake, re-run the job and watch again |
+| `base_moved` | commits landed on the base that touch `files=` of this PR's files (`sample=` names some). Rebase onto the new base, check the change still fits it (the `rebase-and-adapt` skill does both), push, watch again |
 | `closed` | stop, tell the user |
 | `rate_limited` (exit 4) | every account is out of quota, so no review will come before `retry_at`. Act **now**: if the user authorised paid reviews, write `@coderabbitai review --use-credits` to a file, post it with `prctl.py --repo <slug> --allow-paid comment <pr> --body-file <f>`, then watch with `--no-trigger`. Otherwise tell the user the window and the paid option in one line, and schedule the next watch at `retry_at` |
 | `review_failed` (exit 5) | the reviewer refused the request outright ("Review failed") and will not report back. Ask once more (paid if the user authorised it, after a short pause); if it fails again, stop and tell the user rather than waiting |
@@ -414,6 +416,8 @@ preconditions, not prompts:
   covered the diff.
 - `ci` is `success` (or the repo genuinely has no checks)
 - `mergeable` is not `conflict`, and GitLab's `merge_error` is empty
+- `merge_state` is not `behind` (GitHub) or `need_rebase` (GitLab): rebase,
+  push, and wait for green CI again first
 - **no rejection from this run is still open** (§3b): every bot rejection is
   settled - either the reviewer accepted it and the thread is resolved, or an
   arbiter returned `resolved` - and no human rejection is awaiting its author.

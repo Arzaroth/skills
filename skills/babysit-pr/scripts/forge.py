@@ -322,6 +322,32 @@ def _set_body(forge, pr, text, keep_bot_sections, write):
     return len(kept)
 
 
+CHECK_FAILED = {"failure", "cancelled", "timed_out", "action_required",
+                "startup_failure", "stale", "error"}
+CHECK_PENDING = {"pending", "expected"}
+
+
+def github_ci(rollup):
+    """The head's CI state, judged on the required checks when the base branch
+    requires any. A failing optional check is not a reason to stop."""
+    contexts = ((rollup.get("contexts") or {}).get("nodes")) or []
+    required = [c for c in contexts if c.get("isRequired")]
+    if not required:
+        return (rollup.get("state") or "none").lower()
+    states = []
+    for c in required:
+        if c.get("__typename") == "CheckRun":
+            states.append("pending" if c.get("status") != "COMPLETED"
+                          else (c.get("conclusion") or "").lower())
+        else:
+            states.append((c.get("state") or "").lower())
+    if any(st in CHECK_FAILED for st in states):
+        return "failure"
+    if any(st in CHECK_PENDING for st in states):
+        return "pending"
+    return "success"
+
+
 class Forge:
     kind = cli = term = "?"
     TOKEN_VARS = ()
@@ -442,8 +468,11 @@ class GitHubForge(Forge):
     THREADS_QUERY = """query($o:String!,$r:String!,$n:Int!){
       repository(owner:$o,name:$r){ pullRequest(number:$n){
         number url state isDraft merged mergeable mergeStateStatus
-        headRefName baseRefName headRefOid
-        commits(last:1){nodes{commit{statusCheckRollup{state}}}}
+        headRefName baseRefName headRefOid baseRef{target{oid}}
+        commits(last:1){nodes{commit{statusCheckRollup{state
+          contexts(first:100){nodes{__typename
+            ... on CheckRun{name status conclusion isRequired(pullRequestNumber:$n)}
+            ... on StatusContext{context state isRequired(pullRequestNumber:$n)}}}}}}}
         reviewThreads(first:100){nodes{
           id isResolved isOutdated path line originalLine
           comments(first:30){nodes{author{login} body url createdAt}}}}
@@ -479,14 +508,15 @@ class GitHubForge(Forge):
     def state(self, pr):
         p = self._pr(pr)
         nodes = p["commits"]["nodes"]
-        ci = (nodes[0]["commit"].get("statusCheckRollup") or {}).get("state") if nodes else None
+        rollup = (nodes[0]["commit"].get("statusCheckRollup") or {}) if nodes else {}
         threads = p["reviewThreads"]["nodes"]
         return {
             "number": p["number"], "url": p["url"], "head": p["headRefOid"],
             "head_branch": p["headRefName"], "base": p["baseRefName"],
             "state": "merged" if p["merged"] else p["state"].lower(),
             "draft": str(p["isDraft"]).lower(),
-            "ci": (ci or "none").lower(),
+            "base_sha": ((p.get("baseRef") or {}).get("target") or {}).get("oid") or "",
+            "ci": github_ci(rollup),
             # GitHub says MERGEABLE/CONFLICTING/UNKNOWN, GitLab says true/conflict.
             # Callers compare one vocabulary, so normalise here or a conflicted
             # GitHub PR never matches the conflict check.
@@ -563,6 +593,14 @@ class GitHubForge(Forge):
                  "description": st.get("description"),
                  "at": st.get("updated_at") or st.get("created_at")}
                 for st in self._api(f"repos/{self.path}/commits/{sha}/statuses?per_page=100")]
+
+    def pr_files(self, pr):
+        return {f["filename"] for f in
+                self._api(f"repos/{self.path}/pulls/{pr}/files?per_page=100", paginate=True)}
+
+    def compare_files(self, old, new):
+        got = self._api(f"repos/{self.path}/compare/{old}...{new}")
+        return {f["filename"] for f in got.get("files") or []}
 
     def comment(self, pr, body, allow_paid=False):
         """Returns the new comment's id so a caller can recognise its own post."""
@@ -663,6 +701,7 @@ class GitLabForge(Forge):
         return {
             "number": d["iid"], "url": d.get("web_url"), "head": d.get("sha") or "",
             "head_branch": d.get("source_branch"), "base": d.get("target_branch"),
+            "base_sha": self._branch_tip(d.get("target_branch")),
             # normalise to the github vocabulary so callers compare one set of words
             "state": {"opened": "open", "locked": "open"}.get(d.get("state"), d.get("state")),
             "draft": str(bool(d.get("draft"))).lower(),
@@ -751,6 +790,21 @@ class GitLabForge(Forge):
                  "at": max(t for t in (st.get("finished_at"), st.get("started_at"),
                                        st.get("created_at"), "") if t is not None)}
                 for st in self._api(f"repository/commits/{sha}/statuses?all=true")]
+
+    def _branch_tip(self, branch):
+        if not branch:
+            return ""
+        enc = urllib.parse.quote(branch, safe="")
+        return (self._api(f"repository/branches/{enc}").get("commit") or {}).get("id") or ""
+
+    def pr_files(self, pr):
+        return {p for d in self._api(f"merge_requests/{pr}/diffs?per_page=100", paginate=True)
+                for p in (d.get("new_path"), d.get("old_path")) if p}
+
+    def compare_files(self, old, new):
+        got = self._api(f"repository/compare?from={old}&to={new}&straight=true")
+        return {p for d in got.get("diffs") or []
+                for p in (d.get("new_path"), d.get("old_path")) if p}
 
     def comment(self, pr, body, allow_paid=False):
         """Returns the new note's id so a caller can recognise its own post."""

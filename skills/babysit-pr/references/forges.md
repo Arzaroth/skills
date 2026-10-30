@@ -184,8 +184,8 @@ close/reopen cycle that makes GitLab recompute. Check for it whenever
 `changes=0` on an MR you know has commits.
 
 **GitLab merge is a PUT that can return 200 with a non-merged state.** Always
-read the returned `state`; `prctl.py merge` exits non-zero and prints
-`MERGE_FAILED` when it is not `merged`.
+read the returned `state`; `prctl.py merge` exits 1 with `merge refused: ...`
+when it is not `merged`.
 
 **GitHub thread ids are GraphQL node ids**, not comment ids. A REST comment id
 will not resolve a thread.

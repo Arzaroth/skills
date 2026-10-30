@@ -372,10 +372,8 @@ class Forge:
     def _run(self, argv, *, stdin=None):
         """Run a CLI call as the current identity, and survive a dead credential.
 
-        Rotation swaps the token for EVERY call, reads included. Measured on a live
-        MR: the watcher rotated onto an account whose token had expired, every poll
-        then failed with 401, and it sat blind for 25 minutes on the last verdict it
-        had read while the review finished and the MR went mergeable."""
+        Rotation swaps the token for every call, reads included, so an expired
+        token would otherwise blind the watch until it gave up."""
         try:
             return run(argv, stdin=stdin, env=self.env)
         except ForgeError as exc:

@@ -222,9 +222,7 @@ def watch(args, f=None):
     start = time.time()
     pushed = _epoch(args.after)
     anchor = min(start, pushed) if pushed is not None else start
-    # The cap is per PR+head, not per process. It used to reset on every watch,
-    # so a chain of re-spawns multiplied it: six triggers went up on a live MR
-    # between two watches, and refused attempts still count against the quota.
+    # Per PR and head, not per process: re-armed watches share one cap.
     triggers = 0
     # A request someone else posted is timed from the start of this watch.
     last_trigger = start
@@ -358,9 +356,7 @@ def watch(args, f=None):
         # account twice, and this is a different one.
         rotated_now = False
         no_account_left = False
-        # A notice whose window is over is history, not a limit: blaming the
-        # account for it again handed back rate_limited on a live PR two minutes
-        # after the quota had come back, with nobody asking for the review.
+        # A notice whose window is over is history, not a limit.
         if (verdict.blocked == "ratelimit" and not verdict.limit_lapsed
                 and verdict.blocked_id not in handled_limits):
             handled_limits.add(verdict.blocked_id)
@@ -388,13 +384,9 @@ def watch(args, f=None):
             else:
                 no_account_left = True
 
-        # No account left to ask with: nothing this watch can do will produce a
-        # review before the window ends, and sitting it out looks exactly like a
-        # slow review from the caller's side. Measured on a live MR: a watch
-        # idled 30 minutes behind a limit nobody was told about, while the user
-        # had already authorised paid reviews. Hand the decision back at once.
-        # A refusal that is not about quota: nothing more will come for this
-        # request, so waiting is pointless. Hand it back like a rate limit.
+        # Nothing more will come for this request, and with no account left
+        # nothing will before the window ends: hand both back at once, since
+        # sitting them out looks exactly like a slow review.
         if verdict.blocked == "failed":
             finish("review_failed", head=state["head"])
 
@@ -444,10 +436,7 @@ def watch(args, f=None):
                     if own and baseline_ids is not None:
                         baseline_ids.add(own)
                     # On GitLab that note is also a resolvable discussion, so it
-                    # raises `unresolved` and trips the new_threads check too.
-                    # Measured: six triggers each returned new_threads, and each
-                    # wake re-triggered. Re-baseline instead of counting our own
-                    # comment as someone else's review thread.
+                    # raises `unresolved`: re-baseline rather than wake on it.
                     rebaseline_unresolved = True
                 except ForgeError as exc:
                     say(f"trigger failed: {exc}")
@@ -465,11 +454,8 @@ def watch(args, f=None):
 def take_over(slug, pr):
     """Stop any older watch on the same PR and record this one.
 
-    A watch outlives the session that started it: when a session dies mid-watch
-    the process keeps polling, and the next session starts a second one on the
-    same PR. Measured on a live MR: two watches ran at once, neither one
-    reported, and the user saw nothing happen for half an hour.
-    """
+    A watch outlives a session that dies mid-watch, and two on one PR left the
+    user with neither reporting."""
     path = pathlib.Path(STATE_DIR) / "watch-{}-{}.pid".format(
         re.sub(r"[^A-Za-z0-9]+", "_", slug), pr)
     path.parent.mkdir(parents=True, exist_ok=True)

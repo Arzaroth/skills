@@ -102,6 +102,13 @@ and surface it to the user in the round summary.
 Be honest in both directions. Do not fix a bad suggestion to make the bot stop
 talking, and do not reject a real finding because fixing it is tedious.
 
+**Keep the PR the size its goal needs.** Review rounds grow a PR one
+cheap-looking fix at a time. Fix real bugs in the case the PR is for. Reject,
+with the reason, and list as follow-ups: tests nobody needs, guards for edge
+cases that cannot happen, extra compatibility or integration, and small
+performance costs. When two fixes would do, take the one that deletes or narrows
+code.
+
 ## 4. Commit and push
 
 - Layer the round's fixes per the global git convention in `~/.claude/CLAUDE.md`:

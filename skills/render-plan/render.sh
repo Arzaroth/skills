@@ -23,17 +23,17 @@ while [ $# -gt 0 ]; do
 done
 set -- "${pos[@]+"${pos[@]}"}"
 
-case "$mode" in gfm|artifact|html) ;; *) echo "render-plan-html: unknown mode '$mode'" >&2; exit 1 ;; esac
+case "$mode" in gfm|artifact|html) ;; *) echo "render-plan: unknown mode '$mode'" >&2; exit 1 ;; esac
 
 src="${1:-}"
 if [ -z "$src" ]; then
   src="$(ls -t "$HOME"/.claude/plans/*.md 2>/dev/null | head -1 || true)"
 fi
 if [ -z "$src" ] || [ ! -f "$src" ]; then
-  echo "render-plan-html: no plan file found (pass a path, or put one in ~/.claude/plans/)" >&2
+  echo "render-plan: no plan file found (pass a path, or put one in ~/.claude/plans/)" >&2
   exit 1
 fi
-command -v pandoc >/dev/null || { echo "render-plan-html: pandoc not installed" >&2; exit 1; }
+command -v pandoc >/dev/null || { echo "render-plan: pandoc not installed" >&2; exit 1; }
 
 from=gfm+attributes+bracketed_spans+fenced_divs+definition_lists+task_lists
 

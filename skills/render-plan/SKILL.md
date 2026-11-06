@@ -1,5 +1,5 @@
 ---
-name: render-plan-html
+name: render-plan
 description: Render a Claude plan (markdown in ~/.claude/plans/) for reading - as GFM straight in the reply when the environment renders markdown, otherwise as a styled page (an Artifact when the Artifact tool exists, else a local HTML file opened in the browser). Use when the user asks to view, render, preview, "make it pretty", or display a plan - and by default after writing or finalizing a plan.
 ---
 
@@ -8,7 +8,7 @@ description: Render a Claude plan (markdown in ~/.claude/plans/) for reading - a
 One plan source, three outputs. Pick the output first, then run the bundled script in the matching mode:
 
 ```
-bash ~/.claude/skills/render-plan-html/render.sh --mode gfm|artifact|html [--out PATH] [--name "Page name"] [PLAN.md] ["subtitle"] ["eyebrow"]
+bash ~/.claude/skills/render-plan/render.sh --mode gfm|artifact|html [--out PATH] [--name "Page name"] [PLAN.md] ["subtitle"] ["eyebrow"]
 ```
 
 With no `PLAN.md` it picks the most recently modified plan in `~/.claude/plans/`. Requires `pandoc`.
@@ -29,7 +29,7 @@ Go down this list and stop at the first match.
 ## 2. GFM output
 
 ```
-bash ~/.claude/skills/render-plan-html/render.sh --mode gfm [PLAN.md]
+bash ~/.claude/skills/render-plan/render.sh --mode gfm [PLAN.md]
 ```
 
 Prints the plan on stdout as plain GFM: badges become inline code with a status glyph (`✓ done`, `◐ partial`,
@@ -55,7 +55,7 @@ with ToolSearch first).
    as a name, otherwise a shortened version that keeps the identifying part). No dash-and-explanation.
 3. Render the fragment into the scratchpad directory:
    ```
-   bash ~/.claude/skills/render-plan-html/render.sh --mode artifact --name "<Page name>" --out <scratchpad>/<plan-name>.html [PLAN.md]
+   bash ~/.claude/skills/render-plan/render.sh --mode artifact --name "<Page name>" --out <scratchpad>/<plan-name>.html [PLAN.md]
    ```
    The output has no doctype/html/head/body (the Artifact tool adds the skeleton), and already carries the
    `<title>`, the `claude:viewport-fit-sides` meta, Google Fonts, theme tokens and the side gutter.
@@ -73,7 +73,7 @@ Use this only when the Artifact tool is not available at all, or a publish was r
 will not fix.
 
 ```
-bash ~/.claude/skills/render-plan-html/render.sh --mode html [--out PATH] [PLAN.md] ["subtitle"] ["eyebrow"]
+bash ~/.claude/skills/render-plan/render.sh --mode html [--out PATH] [PLAN.md] ["subtitle"] ["eyebrow"]
 ```
 
 Writes a standalone page (default `/tmp/<plan-name>.html`) and opens it with `xdg-open` / `wslview` / `open`.

@@ -22,7 +22,7 @@ npx skills add Arzaroth/skills -s babysit-pr -g    # one skill, globally
 | [gh-release](skills/gh-release/SKILL.md) | Cuts a GitHub release: changelog, version bump (preferring the repo's own release task), tag, push, then watches the release workflow until the Release exists. |
 | [docs-update](skills/docs-update/SKILL.md) | Checks whether the repo's own docs still describe the code after recent changes, and updates the stale ones. Its prose goes through the [`unslop`](https://github.com/cursor/plugins) skill. |
 | [next-features](skills/next-features/SKILL.md) | Explores the project and proposes what to build next, including ideas not in the roadmap. |
-| [render-plan-html](skills/render-plan-html/SKILL.md) | Renders a Claude Code plan (`~/.claude/plans/*.md`) as styled standalone HTML and opens it. |
+| [render-plan-html](skills/render-plan-html/SKILL.md) | Renders a Claude Code plan (`~/.claude/plans/*.md`) as GFM in the reply when the client renders markdown, otherwise as a styled page: an Artifact when the tool exists, else standalone HTML opened in the browser. |
 | [thermo-nuclear-code-quality-review](skills/thermo-nuclear-code-quality-review/SKILL.md) | An extremely strict maintainability review: abstraction quality, giant files, spaghetti conditions, "code judo" restructurings. |
 | [analyse-causes](skills/analyse-causes/SKILL.md) | Writes a ticket's root cause and fix into one tracker field and points the other analysis fields at it. Configurable. |
 | [new-repo](skills/new-repo/SKILL.md) | Sets up a new project repository the way its siblings are: forge + mirror, licence, green skeleton, CI with a coverage floor, docs, project skills, in layered commits. Configurable. |

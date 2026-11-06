@@ -1,12 +1,30 @@
 #!/usr/bin/env bash
-# Render a Claude plan markdown file as styled standalone HTML and open it.
-# Usage: render.sh [PLAN.md] ["optional subtitle"] ["optional eyebrow"]
-#   - PLAN.md defaults to the most recently modified file in ~/.claude/plans/
-#   - subtitle renders as the lede under the title; eyebrow is the mono kicker above it
-#   - styling lives in style.html next to this script (edit there; renders stay consistent)
+# Usage: render.sh [--mode gfm|artifact|html] [--out PATH] [--name "Page name"] [PLAN.md] ["subtitle"] ["eyebrow"]
+#   gfm       print the plan as plain GFM on stdout (house constructs down-converted)
+#   artifact  write an Artifact page fragment (no doctype/html/head/body) to --out
+#   html      write a standalone page to --out and open it in the browser (default)
 set -euo pipefail
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mode=html
+out=
+name_override=
+pos=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --mode) mode="$2"; shift 2 ;;
+    --mode=*) mode="${1#*=}"; shift ;;
+    --out) out="$2"; shift 2 ;;
+    --out=*) out="${1#*=}"; shift ;;
+    --name) name_override="$2"; shift 2 ;;
+    --name=*) name_override="${1#*=}"; shift ;;
+    *) pos+=("$1"); shift ;;
+  esac
+done
+set -- "${pos[@]+"${pos[@]}"}"
+
+case "$mode" in gfm|artifact|html) ;; *) echo "render-plan-html: unknown mode '$mode'" >&2; exit 1 ;; esac
+
 src="${1:-}"
 if [ -z "$src" ]; then
   src="$(ls -t "$HOME"/.claude/plans/*.md 2>/dev/null | head -1 || true)"
@@ -17,23 +35,41 @@ if [ -z "$src" ] || [ ! -f "$src" ]; then
 fi
 command -v pandoc >/dev/null || { echo "render-plan-html: pandoc not installed" >&2; exit 1; }
 
-title="$(grep -m1 '^# ' "$src" | sed 's/^# //' || true)"
-[ -n "$title" ] || title="$(basename "$src" .md)"
-sub="${2:-}"
-name="$(basename "$src" .md)"
-eyebrow="${3:-Plan · $name}"
-out="/tmp/$name.html"
+from=gfm+attributes+bracketed_spans+fenced_divs+definition_lists+task_lists
 
-# Strip the first H1 (it becomes the hero title via metadata) to avoid a duplicate heading.
+if [ "$mode" = gfm ]; then
+  pandoc -f "$from" -t gfm --wrap=none --lua-filter "$dir/gfm.lua" "$src"
+  exit 0
+fi
+
+title="$(grep -m1 '^# ' "$src" | sed 's/^# //' || true)"
+base="$(basename "$src" .md)"
+[ -n "$title" ] || title="$base"
+sub="${2:-}"
+eyebrow="${3:-Plan · $base}"
+pagetitle="${name_override:-$title}"
+out="${out:-/tmp/$base.html}"
+
+if [ "$mode" = artifact ]; then
+  template="$dir/page.html"
+else
+  template="$dir/standalone.html"
+fi
+
 sed '0,/^# /{/^# /d;}' "$src" \
-  | pandoc -f gfm+attributes+bracketed_spans+fenced_divs+definition_lists \
-      -s --toc --toc-depth=2 -H "$dir/style.html" \
+  | pandoc -f "$from" -t html5 -s \
+      --template "$template" \
+      --lua-filter "$dir/html.lua" \
+      --toc --toc-depth=2 \
+      -H "$dir/style.html" \
       --metadata title="$title" \
+      --metadata pagetitle="$pagetitle" \
       ${sub:+--metadata subtitle="$sub"} \
-      --metadata date="$eyebrow" \
+      --metadata eyebrow="$eyebrow" \
       -o "$out"
 
 echo "wrote $out"
+[ "$mode" = html ] || exit 0
 
 opener="$(command -v xdg-open || command -v wslview || command -v open || true)"
 if [ -n "$opener" ]; then

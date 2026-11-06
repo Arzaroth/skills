@@ -1,0 +1,23 @@
+<title>$pagetitle$</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;600;700&display=swap">
+$for(header-includes)$
+$header-includes$
+$endfor$
+<main class="sheet">
+<header id="title-block-header">
+<p class="eyebrow">$eyebrow$</p>
+<h1 class="title">$title$</h1>
+$if(subtitle)$
+<p class="subtitle">$subtitle$</p>
+$endif$
+</header>
+$if(toc)$
+<nav id="TOC" role="doc-toc" aria-label="On this page">
+$table-of-contents$
+</nav>
+$endif$
+$body$
+</main>

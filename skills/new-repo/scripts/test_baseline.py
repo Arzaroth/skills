@@ -408,6 +408,8 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(list(links), [(2, "invalid local target f.md"), (3, "b.md")])
 
     def test_html_blocks_end_at_closers_and_keep_literal_quotes(self):
+        text = "> - <pre>\n>   [literal](example.md)\n>  [real](missing.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(3, "missing.md")])
         text = "- > <pre>\n  > [literal](example.md)\n  [real](missing.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(3, "missing.md")])
         for text in ("- <pre>\n  > [x](bad.md)\n  </pre>", "<pre>\n</style>", "<pre></TEXTAREA>"):

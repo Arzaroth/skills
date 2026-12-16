@@ -595,6 +595,9 @@ class BaselineTests(unittest.TestCase):
         for title, planned in (("<!-- formerly (Planned) -->\n# Feature", False),
                                ("\n# Feature (Planned)", True),
                                ("# Feature `(Planned)`", False),
+                               ('# [Feature](https://example.org "formerly (Planned) feature")', False),
+                               ("# Feature **(Planned)**", True),
+                               ("# [Feature (Planned)](../../AGENTS.md)", True),
                                ("# Feature\n\n## Roadmap (Planned)", False)):
             doc.write_text(f"{title}\n\n## Sources\nDocumentation pending.")
             expected = [] if planned else [f"{doc} needs a source link"]

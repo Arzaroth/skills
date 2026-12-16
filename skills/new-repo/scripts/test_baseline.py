@@ -1505,3 +1505,48 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
             self.assertEqual(security.matching_lines(before, after)[2], 3)
             before.write_text(after.read_text().replace("build", "other"))
             self.assertNotIn(3, security.matching_lines(before, after))
+
+    def test_invalid_closing_tag_does_not_hide_links(self):
+        text = 'See </span title="[guide](missing.md)">'
+        self.assertEqual(list(brain.links("doc.md", text)), [(1, "missing.md")])
+
+    def test_unique_unnamed_action_survives_unrelated_step_edits(self):
+        import security
+        before, after = Path("before"), Path("after")
+        step = "  - uses: owner/action@v1\n    with:\n      input: bad\n"
+        edited = step.replace("    with:", "    continue-on-error: true\n    with:")
+        before.write_text("steps:\n" + step)
+        after.write_text("steps:\n" + edited)
+        self.assertEqual(security.matching_lines(before, after)[4], 5)
+        after.write_text("steps:\n" + edited * 2)
+        self.assertNotIn(4, security.matching_lines(before, after))
+
+    def test_trivy_follows_a_moved_lockfile_but_counts_copies(self):
+        import json
+        import security
+        from unittest.mock import patch
+        self.git("init", "-q")
+        Path("Cargo.lock").write_text("package")
+        self.git("add", "Cargo.lock")
+        self.git("commit", "-m", "base")
+        Path("app").mkdir()
+        Path("Cargo.lock").rename("app/Cargo.lock")
+        self.git("add", "-A", "--", "Cargo.lock", "app")
+        self.git("commit", "-m", "move")
+        finding = {"VulnerabilityID": "CVE-fixture", "PkgName": "demo", "InstalledVersion": "1"}
+        def report(command, cwd):
+            return json.dumps({"Results": [
+                {"Target": path.relative_to(cwd).as_posix(), "Vulnerabilities": [finding]}
+                for path in cwd.rglob("Cargo.lock")
+            ]})
+        original = subprocess.check_output
+        def run(command, *args, **kwargs):
+            if command[0] == "trivy":
+                return report(command, **kwargs)
+            return original(command, *args, **kwargs)
+        with patch.object(subprocess, "check_output", run):
+            self.assertEqual(security.compare("HEAD^"), ({}, 1))
+            Path("Cargo.lock").write_text("package")
+            self.git("add", "Cargo.lock")
+            self.git("commit", "-m", "copy")
+            self.assertEqual(security.compare("HEAD^"), ({("Cargo.lock", "CVE-fixture", "demo@1"): 1}, 1))

@@ -78,6 +78,9 @@ per branch.
   Where the host forbids symlinks, use short Markdown entry points that link
   to the canonical skill. Omarchy validates the entire plugin tree.
   Keep OCR ahead of any automatic PR review and respect shared review slots.
+- For personal GitHub repositories, follow [PR review artifacts](references/review.md).
+  Record whether the private OCR publisher covers the repo. Verify enrollment
+  before promising automatic reviews. Keep credentials outside public workflows.
 - The bundled checks use Betterleaks, pinned local Semgrep rules, Trivy,
   actionlint and zizmor. Extend rules for the stack as needed. PRs check new
   findings. Full audits include history and a list of contracts to recheck.

@@ -1797,6 +1797,11 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertEqual(list(security.lint_findings(self.root, [diagnostic], after.parent)),
                          [("ci.yml:4:10", "actionlint/syntax", "bad")])
         self.assertEqual(security.matching_lines(after, before)[4], 2)
+        for key in ('"timeout-minutes"', "'timeout-minutes'"):
+            after.write_text("steps:\n" + edited.replace("timeout-minutes", key))
+            self.assertEqual(security.matching_lines(before, after)[2], 4)
+            self.assertEqual(security.matching_lines(after, before)[4], 2)
+        after.write_text("steps:\n" + edited)
         before.write_text("steps:\n" + original * 2)
         self.assertNotIn(4, security.matching_lines(after, before))
         before.write_text("steps:\n  - id: another\n    run: bad\n")

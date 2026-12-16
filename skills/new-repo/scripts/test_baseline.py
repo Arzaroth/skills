@@ -560,13 +560,14 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} must end with Sources"])
 
     def test_inline_comment_cannot_hide_a_later_paragraph(self):
-        for separator in ("\n\n", "\n## Sources\n", "\n- "):
+        for separator in ("\n\n", "\n## Sources\n", "\n- ", "\n1. "):
             text = "Use <!-- to start a comment." + separator + "[link](missing.md) -->"
             self.assertEqual(list(brain.links("guide.md", text)), [(text.count("\n") + 1, "missing.md")])
         text = "Use <!-- to start a comment.\n\n[link](missing.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(3, "missing.md")])
-        text = "Text <!-- hidden\n[link](ignored.md) --> [link](real.md)"
-        self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
+        for prefix in ("", "2. ", "23) "):
+            text = f"Text <!-- hidden\n{prefix}[link](ignored.md) --> [link](real.md)"
+            self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
 
     def test_octopus_reports_only_new_resolution_lines(self):
         import security

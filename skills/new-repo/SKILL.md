@@ -49,7 +49,9 @@ per branch.
    icon. Follow the configured roadmap format and get the icon approved.
 5. Check links and run the local checks. Before origin exists use
    `mise run check`, `.repo/test` and `mise run audit` on committed history.
-   After setup use `BASE_REF=<base> mise run gate` on a feature branch.
+   On a feature branch, fetch the PR target branch and pass its remote-tracking
+   ref to the gate. For a PR targeting `master` on `origin`, run
+   `git fetch origin master` and `BASE_REF=origin/master mise run gate`.
 6. For authorized publication follow [hosts and mirrors](references/hosts.md).
    Confirm the default branch SHA on each host and check CI. Update configured
    memories and report the URLs, identity, visibility, checks, coverage,

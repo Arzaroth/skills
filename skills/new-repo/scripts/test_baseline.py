@@ -588,6 +588,10 @@ class BaselineTests(unittest.TestCase):
             self.assertCountEqual(brain.validate(files, mapping), [
                 f"{doc} needs a source link", f"Unreachable from brain/BRAIN.md: {doc}"
             ])
+        index.write_text("![see [feature](features/example.md)](diagram.png)")
+        doc.write_text("# Feature\n\n## Sources\n![see [doc][d]](diagram.png)\n\n[d]: ../../AGENTS.md")
+        self.assertIn(f"{doc} needs a source link", brain.validate(files, mapping))
+        self.assertIn(f"Unreachable from brain/BRAIN.md: {doc}", brain.validate(files, mapping))
         index.write_text("[![x](missing.png)](features/example.md)")
         doc.write_text("# Feature\n\n## Sources\n" + r"\![x](../../AGENTS.md)")
         self.assertEqual(brain.validate(files, mapping), ["brain/BRAIN.md:1 missing brain/missing.png"])

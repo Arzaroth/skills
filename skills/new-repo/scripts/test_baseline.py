@@ -416,3 +416,18 @@ class BaselineTests(unittest.TestCase):
     def test_collapsed_shortcut_and_external_references(self):
         text = "[one][]\n[two]\n[web][ext]\n\n[one]: a.md\n[two]: b.md\n[ext]: https://example.org"
         self.assertEqual(list(brain.links("guide.md", text)), [(1, "a.md"), (2, "b.md")])
+
+    def test_code_labels_and_punctuation_in_references(self):
+        text = "[`one`][] and [`two`][]\nSee [note]: details\n\n[`one`]: a.md\n[`two`]: b.md\n[note]: c.md"
+        self.assertEqual(list(brain.links("guide.md", text)), [(1, "a.md"), (1, "b.md"), (2, "c.md")])
+
+    def test_setext_heading_ends_sources_but_a_rule_can_precede_them(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        for heading in ("Appendix\n===", "Appendix\n---", "---"):
+            doc.write_text(f"# Feature\n\n## Sources\n\n{heading}\n\n[Guide](../../AGENTS.md)")
+            errors = brain.validate(files, {str(doc): ["AGENTS.md"]})
+            self.assertEqual(errors, [] if heading == "---" else [f"{doc} must end with Sources"])

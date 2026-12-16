@@ -525,3 +525,26 @@ class BaselineTests(unittest.TestCase):
     def test_only_leading_tabs_change_indentation(self):
         text = "  abc\t[doc](real.md)\n\n\t[example](hidden.md)"
         self.assertEqual(list(brain.links("doc.md", text)), [(1, "real.md")])
+
+    def test_gate_rejects_dirty_and_shallow_trees_before_running_tools(self):
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("commit", "-m", "base")
+        self.git("commit", "--allow-empty", "-m", "next")
+        self.git("clone", "--depth=1", self.root.as_uri(), "shallow")
+        for cwd, hint in ((".", "Commit changes"), ("shallow", "git fetch --unshallow")):
+            result = subprocess.run(["mise-tasks/gate"], cwd=cwd, text=True, capture_output=True,
+                                    env=dict(os.environ, BASE_REF="HEAD"))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(hint, result.stderr)
+            self.assertFalse(result.stdout)
+
+    def test_sources_heading_accepts_atx_spacing_and_closing_hashes(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        for heading in ("  ## Sources ##", "## Sources   ", "##\tSources"):
+            doc.write_text(f"# Feature\n\n{heading}\n[Guide](../../AGENTS.md)")
+            self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [])

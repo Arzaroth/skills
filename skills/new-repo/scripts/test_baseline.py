@@ -1559,3 +1559,16 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         after.write_text("steps:\n" + step.replace("- uses:", "- name: run\n    uses:").replace("minutes: 2", "minutes: 3"))
         self.assertEqual(security.matching_lines(before, after)[5], 6)
         self.assertEqual(security.matching_lines(after, before)[6], 5)
+
+    def test_action_matching_preserves_quoted_step_identities(self):
+        import security
+        before, after = Path("before"), Path("after")
+        for quote in ("'", '"'):
+            step = f"steps:\n  - {quote}id{quote}: first\n    uses: owner/action@v1\n"
+            before.write_text(step)
+            after.write_text(step.replace("first", "second"))
+            self.assertNotIn(3, security.matching_lines(before, after))
+            named = step.replace("id", "name")
+            before.write_text(named)
+            after.write_text(named.replace("first", "second") + "    continue-on-error: true\n")
+            self.assertNotIn(3, security.matching_lines(before, after))

@@ -104,8 +104,8 @@ def id_candidates(path):
     return candidates
 
 
-def has_step_id(parents):
-    return any(isinstance(field, bytes) and field.startswith(b"id:") for _, field in parents)
+def step_id(parents):
+    return next((field for _, field in parents if isinstance(field, bytes) and field.startswith(b"id:")), None)
 
 
 def matching_lines(before, after):
@@ -131,7 +131,8 @@ def matching_lines(before, after):
         for key in left.keys() & right.keys():
             if len(left[key]) == len(right[key]) == 1:
                 i, j = left[key][0], right[key][0]
-                if i not in matches and j not in used and has_step_id(previous[i-1][0]) != has_step_id(current[j-1][0]):
+                old, new = step_id(previous[i-1][0]), step_id(current[j-1][0])
+                if i not in matches and j not in used and (old or new) and (not old or not new or old == new):
                     matches[i] = j
     return matches
 

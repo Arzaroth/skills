@@ -93,7 +93,13 @@ class BaselineTests(unittest.TestCase):
         git("-c", "user.name=Tests", "-c", "user.email=tests@example.org", "commit", "-m", "base")
         mapping.write_text('{"brain/a.md":["AGENTS.md"]}')
         Path("api.rs").write_text("changed")
-        result = subprocess.run([sys.executable, ".repo/brain.py", "--base", "HEAD"],
+        command = [sys.executable, ".repo/brain.py", "--base", "HEAD"]
+        dirty = subprocess.run(command, text=True, capture_output=True)
+        self.assertNotEqual(dirty.returncode, 0)
+        self.assertIn("Commit changes", dirty.stderr)
+        subprocess.run(command[:2], check=True)
+        self.git("commit", "-am", "change mapping and implementation")
+        result = subprocess.run([sys.executable, ".repo/brain.py", "--base", "HEAD^"],
                                 text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("api.rs affects brain/a.md", result.stderr)

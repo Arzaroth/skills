@@ -431,3 +431,25 @@ class BaselineTests(unittest.TestCase):
             doc.write_text(f"# Feature\n\n## Sources\n\n{heading}\n\n[Guide](../../AGENTS.md)")
             errors = brain.validate(files, {str(doc): ["AGENTS.md"]})
             self.assertEqual(errors, [] if heading == "---" else [f"{doc} must end with Sources"])
+
+    def test_definitions_must_start_the_paragraph(self):
+        text = "See [impl]\n[impl]: bad.md\n\n[first]: one.md\n[second]: two.md\nSee [first] [second]"
+        self.assertEqual(list(brain.links("guide.md", text)), [(6, "one.md"), (6, "two.md")])
+
+    def test_link_titles_do_not_cite_sources(self):
+        text = """[impl]: code.rs
+
+[site](https://example.org "[impl]")
+[site](<https://example.org> '[impl]')
+[impl]"""
+        self.assertEqual(list(brain.links("guide.md", text)), [(5, "code.rs")])
+
+    def test_thematic_break_after_a_source_list(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        for marker in ("-", "1.", ">"):
+            doc.write_text(f"# Feature\n\n## Sources\n\n{marker} [Guide](../../AGENTS.md)\n---")
+            self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [])

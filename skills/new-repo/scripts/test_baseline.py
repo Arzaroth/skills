@@ -1388,8 +1388,8 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
     def test_inline_comment_in_list_quote(self):
         text = "- > a <!-- b\n  > [x](ignored.md) --> [y](visible.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(2, "visible.md")])
-        text = "- > a <!-- b\n  [x](visible.md) -->"
-        self.assertEqual(list(brain.links("guide.md", text)), [(2, "visible.md")])
+        text = "- > a <!-- b\n  [x](hidden.md) -->"
+        self.assertEqual(list(brain.links("guide.md", text)), [])
         text = "- > a <!-- b\n> [x](visible.md) -->"
         self.assertEqual(list(brain.links("guide.md", text)), [(2, "visible.md")])
         text = "> 100. > a <!-- b\n>      > [x](ignored.md) --> [y](visible.md)"

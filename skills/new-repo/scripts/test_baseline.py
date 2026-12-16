@@ -516,6 +516,18 @@ class BaselineTests(unittest.TestCase):
         text = "Inline <!-- note --> [one](a)\n<!-- note --> [hidden](b)\n[two](c)"
         self.assertEqual(list(brain.links("guide.md", text)), [(1, "a"), (3, "c")])
 
+        text = "Intro\n    <!-- note --> [doc](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
+
+    def test_timeout_distinguishes_renamed_steps_before_fallback(self):
+        import security
+        before, after = Path("before"), Path("after")
+        step = "  - name: {}\n    timeout-minutes: {}\n    run: bad\n"
+        before.write_text("steps:\n" + step.format("First", 2) + step.format("Second", 5))
+        after.write_text("steps:\n" + step.format("Next", 5) + step.format("Last", 2))
+        matches = security.matching_lines(before, after)
+        self.assertEqual((matches[4], matches[7]), (7, 4))
+
     def test_anonymous_timeout_edit_preserves_zizmor_finding(self):
         import security
         current = Path("current")

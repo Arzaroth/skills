@@ -347,3 +347,18 @@ class BaselineTests(unittest.TestCase):
         self.assertNotEqual(key, security.zizmor_key(self.root, after, location(1, 4)))
         after.write_text(text.replace("steps:\n", "steps:\n  - run: clean\n"))
         self.assertEqual(key, security.zizmor_key(self.root, after, location(1, 3)))
+
+    def test_repeated_step_names_and_comments_before_ids(self):
+        import security
+        before, after = Path("before"), Path("after")
+        text = "steps:\n  - name: Run\n    if: a\n    run: bad\n  - name: Run\n    if: b\n    run: good\n"
+        before.write_text(text)
+        after.write_text(text.replace("bad", "good").replace("if: b\n    run: good", "if: b\n    run: bad"))
+        self.assertNotIn(4, security.matching_lines(before, after))
+        before.write_text("steps:\n  - name: Run\n    id: stable\n    run: bad\n")
+        after.write_text("steps:\n  - name: Test\n  # comment\n    id: stable\n    run: bad\n")
+        self.assertEqual(security.matching_lines(before, after)[4], 5)
+
+    def test_escaped_backtick_is_not_a_code_span(self):
+        text = "Literal \\`\n[broken](missing.md) then `code`"
+        self.assertEqual(list(brain.links("doc.md", text)), [(2, "missing.md")])

@@ -538,6 +538,7 @@ class BaselineTests(unittest.TestCase):
         self.git("commit", "-m", "base")
         self.git("commit", "--allow-empty", "-m", "next")
         self.git("clone", "--depth=1", self.root.as_uri(), "shallow")
+        self.git("config", "status.showUntrackedFiles", "no")
         for cwd, hint in ((".", "Commit changes"), ("shallow", "git fetch --unshallow")):
             result = subprocess.run(["mise-tasks/gate"], cwd=cwd, text=True, capture_output=True,
                                     env=dict(os.environ, BASE_REF="HEAD"))
@@ -650,3 +651,29 @@ class BaselineTests(unittest.TestCase):
             text = "\\" * count + "`[example](missing.md)`"
             expected = [(1, "missing.md")] if count % 2 else []
             self.assertEqual(list(brain.links("guide.md", text)), expected)
+
+    def test_hidden_untracked_files_block_committed_checks(self):
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("commit", "-m", "base")
+        self.git("config", "status.showUntrackedFiles", "no")
+        Path("untracked.md").touch()
+        for tool in ("brain", "security"):
+            result = subprocess.run([sys.executable, f".repo/{tool}.py", "--base", "HEAD"],
+                                    text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Commit changes", result.stderr)
+
+    def test_list_fences_do_not_hide_later_sources(self):
+        for prefix in ("- ", "12. ", "  15. "):
+            indent = " " * len(prefix)
+            text = f"{prefix}~~~md\n{indent}[x](example.md)\n{indent}~~~\n## Sources\n[x](real.md)"
+            self.assertEqual(list(brain.links("guide.md", text)), [(5, "real.md")])
+        text = "- ~~~\n  [x](example.md)\n\n[x](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(4, "real.md")])
+
+    def test_escaped_comment_openers(self):
+        for count in range(5):
+            text = "\\" * count + "<!-- [real](a.md) <!-- [example](b.md) -->\n[doc](c.md)"
+            expected = [(1, "a.md")] if count % 2 else []
+            self.assertEqual(list(brain.links("guide.md", text)), expected + [(2, "c.md")])

@@ -1457,3 +1457,11 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertEqual(list(security.workflow_lines(after))[-2][0], ((0, b"env:"),))
         before.write_text(after.read_text().replace("build", "other"))
         self.assertNotIn(4, security.matching_lines(before, after))
+
+    def test_comments_on_steps_do_not_move_aligned_diagnostics(self):
+        import security
+        before, after = Path("before"), Path("after")
+        before.write_text("steps:\n- id: compile\n  run: bad\n")
+        for key in ("steps: # build", "steps:  ", "steps:\t# note"):
+            after.write_text(before.read_text().replace("steps:", key))
+            self.assertEqual(security.matching_lines(before, after)[3], 3)

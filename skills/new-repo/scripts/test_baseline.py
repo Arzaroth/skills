@@ -1439,3 +1439,21 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
                 self.assertEqual(list(brain.links("guide.md", text)), [(8, "real.md")])
         text = "> Show `<!--\n> here` and [doc](real.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
+
+    def test_inline_comment_cannot_close_in_an_html_block(self):
+        for tag in ("div", "details", "pre", "SCRIPT"):
+            text = f"Text <!-- [visible](missing.md)\n<{tag}>\n-->"
+            self.assertEqual(list(brain.links("guide.md", text)), [(1, "missing.md")])
+        text = "Text <!-- [hidden](ignored.md)\n<span> --> [visible](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
+
+    def test_aligned_workflow_sequence_keeps_its_steps_parent(self):
+        import security
+        before, after = Path("before"), Path("after")
+        before.write_text("steps:\n- run: ok\n- uses: bad\nenv:\n  name: value\n")
+        after.write_text("steps:\n- run: ok\n- id: build\n  uses: bad\nenv:\n  name: value\n")
+        self.assertEqual(security.matching_lines(before, after)[3], 4)
+        self.assertEqual(security.matching_lines(after, before)[4], 3)
+        self.assertEqual(list(security.workflow_lines(after))[-2][0], ((0, b"env:"),))
+        before.write_text(after.read_text().replace("build", "other"))
+        self.assertNotIn(4, security.matching_lines(before, after))

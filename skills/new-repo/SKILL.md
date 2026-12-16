@@ -70,7 +70,7 @@ per branch.
   `{"brain/architecture/api.md": ["src/api/*.rs"]}`. Patterns are repository
   relative. A mapped change needs the affected page updated or a reason in
   the commit body using `Brain-unchanged: brain/architecture/api.md | reason`.
-  Renew the reason if the mapped files change again.
+  Renew the reason if mapped files differ at the final revision.
 - Provide executable `.repo/lint` and `.repo/test` for the stack. The first
   checks formatting, types and lints. The second runs tests and coverage.
   Document prerequisites. Keep platform-only checks in CI.

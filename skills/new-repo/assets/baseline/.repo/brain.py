@@ -439,6 +439,8 @@ def unchecked_alias(target, checkout, linked_aliases=None):
     followed = 0
     while remaining:
         part = remaining.pop()
+        if part == ".." and current.relative_to(root).as_posix() not in checkout:
+            return current.relative_to(root).as_posix()
         current = current.parent if part == ".." else current / part
         if not current.is_relative_to(root):
             return target
@@ -524,12 +526,16 @@ def read_document(path, checkout=None):
         raise SystemExit(f"{path}: cannot read document: {error}") from None
 
 
+def parent_dirs(files):
+    return {d.as_posix() for f in files for d in Path(f).parents}
+
+
 def validate(files, mapping, aliases=()):
     errors = []
     if not isinstance(mapping, dict) or not mapping:
         return ["brain/impact.json needs a contract map"]
     docs = {p for p in files if p.startswith("brain/") and p.endswith(".md")}
-    dirs = {d.as_posix() for f in files for d in Path(f).parents}
+    dirs = parent_dirs(files | set(aliases))
     checkout = files | dirs | set(aliases)
     graph = {}
     specs = {p for p in files if p.startswith("openspec/specs/") and p.endswith("/spec.md")}
@@ -645,7 +651,7 @@ def main():
     files = {f for f in entries if Path(f).is_file()}
     aliases = {f for f in entries - files if Path(f).is_symlink() and Path(f).is_dir()}
     try:
-        mapping = json.loads(read_document("brain/impact.json", entries))
+        mapping = json.loads(read_document("brain/impact.json", files | aliases | parent_dirs(files | aliases)))
     except (OSError, ValueError) as error:
         raise SystemExit(f"brain/impact.json: {error}") from None
     errors = validate(files, mapping, aliases)

@@ -465,10 +465,11 @@ class BaselineTests(unittest.TestCase):
         text = "# Literal `\n[broken](missing.md)\nend `"
         self.assertEqual(list(brain.links("doc.md", text)), [(2, "missing.md")])
         Path("skills/subdir").mkdir(parents=True)
+        Path("skills/subdir/keep").touch()
         Path("alias").symlink_to("skills/subdir")
         Path("skills/guide.md").touch()
         Path("AGENTS.md").write_text("[guide](alias/../guide.md)")
-        files = {"skills/guide.md", "AGENTS.md"}
+        files = {"skills/guide.md", "skills/subdir/keep", "AGENTS.md"}
         self.assertEqual(brain.validate(files, {"AGENTS.md": ["AGENTS.md"]}, {"alias"}), ["Missing brain/BRAIN.md"])
         self.assertEqual(list(brain.links("doc.md", "[guide](alias/../guide.md)")),
                          [(1, "skills/guide.md")])

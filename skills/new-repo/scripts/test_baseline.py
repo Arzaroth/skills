@@ -336,6 +336,33 @@ class BaselineTests(unittest.TestCase):
             mode = "remerge" if args else "first-parent"
             self.assertIn(f"--log-opts=--diff-merges={mode} {revisions}", run.call_args_list[0].args[0])
 
+    def test_document_inputs_must_resolve_inside_the_checkout(self):
+        self.git("init", "-q")
+        Path("brain").mkdir()
+        Path("AGENTS.md").symlink_to("source.md")
+        Path("brain/BRAIN.md").write_text("[a](a.md)")
+        Path("source.md").touch()
+        page = Path("brain/a.md")
+        mapping = Path("brain/impact.json")
+        mapping.write_text('{"brain/a.md":["AGENTS.md"]}')
+        page.touch()
+        command = [sys.executable, ".repo/brain.py"]
+        subprocess.run(command, check=True)
+        with tempfile.TemporaryDirectory() as external:
+            outside = Path(external) / "outside"
+            Path("alias").symlink_to(external, target_is_directory=True)
+            for path in (page, mapping):
+                with self.subTest(path=path):
+                    outside.write_text("[example](private-target)" if path == page else mapping.read_text())
+                    path.unlink()
+                    path.symlink_to("../alias/outside")
+                    result = subprocess.run(command, text=True, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"{path}: outside the checkout", result.stderr)
+                    self.assertNotIn("private-target", result.stderr)
+                    path.unlink()
+                    path.touch()
+
     def test_links_resolve_only_inside_the_repository(self):
         Path("skills").mkdir()
         Path("skills/guide.md").touch()

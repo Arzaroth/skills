@@ -766,6 +766,27 @@ class BaselineTests(unittest.TestCase):
             text = f"100. text <!--\n     {separator}\n     [doc](missing.md) -->"
             self.assertEqual(list(brain.links("guide.md", text)), [(3, "missing.md")])
 
+    def test_inner_link_disables_outer_link_but_an_image_does_not(self):
+        text = "[outer [inner](existing.md)](orphan.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(1, "existing.md")])
+        text = "[![icon](icon.png)](target.md)"
+        self.assertEqual(list(brain.links("guide.md", text, images=[])), [(1, "target.md")])
+
+    def test_escaped_title_delimiters(self):
+        for title in (r'"The \"public\" API"', r"'It\'s here'", r"(The \(public\) API)"):
+            for text in (f"[a](file.md {title})", f"[a]\n\n[a]: file.md {title}"):
+                self.assertEqual(list(brain.links("guide.md", text)), [(1, "file.md")])
+
+    def test_shortcut_reference_only_when_inline_destination_fails(self):
+        text = "[src](not a link) [src](valid.md)\n\n[src]: missing.md"
+        self.assertCountEqual(brain.links("guide.md", text), [(1, "missing.md"), (1, "valid.md")])
+
+    def test_fenced_backticks_and_block_comment_closing_line(self):
+        text = "> ~~~\n> `\n> ~~~\n> <!--\n> [example](missing.md)\n> -->\n> `"
+        self.assertEqual(list(brain.links("guide.md", text)), [])
+        text = "<!-- example --> [hidden](ignored.md)\nText <!-- note --> [shown](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
+
     def test_shortcut_after_image_is_a_link(self):
         images = []
         text = "![alt][img][doc]\n\n[img]: icon.png\n[doc]: real.md"
@@ -823,6 +844,8 @@ class BaselineTests(unittest.TestCase):
         Path("side").chmod(0o755)
         self.git("commit", "-am", "merge")
         item = {"Commit": self.git("rev-parse", "HEAD"), "File": "base", "StartLine": 1}
+        self.assertTrue(security.introduced_by_merge(dict(item, File="bundle.zip!file.txt")))
+        self.assertTrue(security.introduced_by_merge(dict(item, File="unmapped")))
         self.assertFalse(security.introduced_by_merge(item))
         self.assertTrue(security.introduced_by_merge(dict(item, StartLine=2)))
         self.assertFalse(security.introduced_by_merge(dict(item, File="side")))

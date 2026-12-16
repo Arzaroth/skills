@@ -363,6 +363,46 @@ class BaselineTests(unittest.TestCase):
                     path.unlink()
                     path.touch()
 
+    def test_ignored_symlink_cannot_supply_a_checkout_link(self):
+        self.git("init", "-q")
+        Path("AGENTS.md").touch()
+        Path("brain").mkdir()
+        Path("brain/BRAIN.md").write_text("[a](/build/guide.md)")
+        Path("brain/impact.json").write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
+        Path(".gitignore").write_text("build/\n")
+        Path("build").mkdir()
+        Path("build/guide.md").symlink_to("../AGENTS.md")
+        command = [sys.executable, ".repo/brain.py"]
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing build/guide.md", result.stderr)
+        self.git("add", "-f", "build/guide.md")
+        subprocess.run(command, check=True)
+        Path("alias").symlink_to("brain", target_is_directory=True)
+        Path("brain/BRAIN.md").write_text("[map](/alias/impact.json)")
+        self.git("add", "alias")
+        subprocess.run(command, check=True)
+
+    def test_raw_block_examples_cannot_cite_sources(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        for tag in ("pre", "SCRIPT", "style", "textarea"):
+            text = f"<{tag} class='sample'>\n[example](missing.md)\n\n[src](../../AGENTS.md)\n</{tag}>"
+            doc.write_text("# Example\n\n## Sources\n" + text)
+            self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} needs a source link"])
+            self.assertEqual(list(brain.links("guide.md", text + "\n[real](file.md)")), [(6, "file.md")])
+
+    def test_reference_parentheses_and_escaped_angle_destinations(self):
+        for target in ("bad)", "(bad", "bad)("):
+            self.assertEqual(list(brain.links("a.md", f"[x]\n\n[x]: {target}")), [])
+        for raw, expected in ((r"<a\>b.md>", "a>b.md"), (r"<a\<b.md>", "a<b.md"),
+                              ("<a).md>", "a).md"), (r"a\).md", "a).md"), ("a(b).md", "a(b).md")):
+            for text in (f"[x]({raw})", f"[x]\n\n[x]: {raw}"):
+                self.assertEqual(list(brain.links("a.md", text)), [(1, expected)])
+
     def test_links_resolve_only_inside_the_repository(self):
         Path("skills").mkdir()
         Path("skills/guide.md").touch()

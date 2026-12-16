@@ -769,6 +769,8 @@ class BaselineTests(unittest.TestCase):
     def test_inner_link_disables_outer_link_but_an_image_does_not(self):
         text = "[outer [inner](existing.md)](orphan.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(1, "existing.md")])
+        text = "[outer [ref](bad destination)](missing.md)\n\n[ref]: real.md"
+        self.assertEqual(list(brain.links("guide.md", text)), [(1, "real.md")])
         text = "[![icon](icon.png)](target.md)"
         self.assertEqual(list(brain.links("guide.md", text, images=[])), [(1, "target.md")])
 
@@ -829,6 +831,8 @@ class BaselineTests(unittest.TestCase):
             Path(branch).write_text("inherited\n")
             self.git("add", branch)
             if branch == "base":
+                Path("notes!.txt").write_text("inherited")
+                self.git("add", "notes!.txt")
                 Path("surrounded").write_text("before\ninherited\nafter\n")
                 Path("old name").write_text("identical inherited line\n" * 5)
                 self.git("add", "surrounded", "old name")
@@ -846,6 +850,7 @@ class BaselineTests(unittest.TestCase):
         item = {"Commit": self.git("rev-parse", "HEAD"), "File": "base", "StartLine": 1}
         self.assertTrue(security.introduced_by_merge(dict(item, File="bundle.zip!file.txt")))
         self.assertTrue(security.introduced_by_merge(dict(item, File="unmapped")))
+        self.assertFalse(security.introduced_by_merge(dict(item, File="notes!.txt")))
         self.assertFalse(security.introduced_by_merge(item))
         self.assertTrue(security.introduced_by_merge(dict(item, StartLine=2)))
         self.assertFalse(security.introduced_by_merge(dict(item, File="side")))

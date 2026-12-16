@@ -124,6 +124,20 @@ def step_id(parents):
     return None
 
 
+def reindented_steps(lines):
+    candidates = collections.defaultdict(list)
+    for number, (parents, line) in enumerate(lines, 1):
+        for index, (_, key) in enumerate(parents[:-1]):
+            if key != b"steps:":
+                continue
+            indent = parents[index + 1][0]
+            nested = tuple((depth - indent, field) for depth, field in parents[index + 1:])
+            if line.strip() and line.startswith(b" " * indent):
+                candidates[parents[:index + 1], nested, line[indent:]].append(number)
+            break
+    return candidates
+
+
 def matching_lines(before, after):
     if not after.is_file():
         return {}
@@ -150,6 +164,14 @@ def matching_lines(before, after):
                 old, new = step_id(previous[i-1][0]), step_id(current[j-1][0])
                 if i not in matches and j not in used and (old or new) and (not old or not new or old == new):
                     matches[i] = j
+    if len(matches) < min(len(previous), len(current)):
+        left, right = reindented_steps(previous), reindented_steps(current)
+        used = set(matches.values())
+        for key in left.keys() & right.keys():
+            if len(left[key]) == len(right[key]) == 1:
+                i, j = left[key][0], right[key][0]
+                if i not in matches and j not in used:
+                    matches[i] = j
     return matches
 
 
@@ -167,13 +189,24 @@ def lint_findings(root, diagnostics, current=None, renames=None):
     for item in diagnostics:
         path, line = item["filepath"], item["line"]
         destination = (renames or {}).get(path, path)
+        column = item["column"]
         if current is not None:
             if path not in locations:
-                locations[path] = matching_lines(root / path, current / destination)
-            line = locations[path].get(line)
-            if line is None:
+                before, after = root / path, current / destination
+                matched = matching_lines(before, after)
+                locations[path] = {}
+                if matched:
+                    old = before.read_bytes().splitlines()
+                    new = after.read_bytes().splitlines()
+                    for i, j in matched.items():
+                        shift = len(new[j - 1]) - len(old[i - 1]) if old[i - 1].lstrip() == new[j - 1].lstrip() else 0
+                        locations[path][i] = j, shift
+            if line not in locations[path]:
                 continue
-        location = f"{destination}:{line}:{item['column']}"
+            line, shift = locations[path][line]
+            if column:
+                column += shift
+        location = f"{destination}:{line}:{column}"
         yield (location, "actionlint/" + item["kind"], item["message"])
 
 

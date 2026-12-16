@@ -579,6 +579,27 @@ class BaselineTests(unittest.TestCase):
         updated.write_text(path.read_text() + "    if: condition\n")
         self.assertNotIn(2, security.matching_lines(path, updated))
 
+    def test_character_references_in_link_destinations(self):
+        for marker in ("&#35;", "&#x23;", "&num;"):
+            for text in (f"[lib](src/lib.rs{marker}L1)", f"[lib]\n\n[lib]: src/lib.rs{marker}L1"):
+                self.assertEqual(list(brain.links("guide.md", text)), [(1, "src/lib.rs")])
+        for raw, expected in ((r"x\&amp;y", "x&amp;y"), ("x&amp;y", "x&y"), ("&notreal;", "&notreal;")):
+            self.assertEqual(list(brain.links("guide.md", f"[link]({raw})")), [(1, expected)])
+
+    def test_only_the_visible_title_can_mark_a_page_planned(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        for title, planned in (("<!-- formerly (Planned) -->\n# Feature", False),
+                               ("\n# Feature (Planned)", True),
+                               ("# Feature `(Planned)`", False),
+                               ("# Feature\n\n## Roadmap (Planned)", False)):
+            doc.write_text(f"{title}\n\n## Sources\nDocumentation pending.")
+            expected = [] if planned else [f"{doc} needs a source link"]
+            self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), expected)
+
     def test_links_after_comments_keep_their_lines(self):
         text = "Before <!-- [ignored](x) --> [one](a)\n<!--\n[ignore](z)\n-->\n[two](b)\n`<!--` [three](c)"
         self.assertEqual(list(brain.links("doc.md", text)), [(1, "a"), (5, "b"), (6, "c")])

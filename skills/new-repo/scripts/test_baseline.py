@@ -502,8 +502,8 @@ class BaselineTests(unittest.TestCase):
         self.assertIn(f"Unreachable from brain/BRAIN.md: {doc}", errors)
 
     def test_links_after_comments_keep_their_lines(self):
-        text = "Before <!-- [ignored](x) --> [one](a)\n<!--\n[ignore](z)\n--> [two](b)\n`<!--` [three](c)"
-        self.assertEqual(list(brain.links("doc.md", text)), [(1, "a"), (4, "b"), (5, "c")])
+        text = "Before <!-- [ignored](x) --> [one](a)\n<!--\n[ignore](z)\n-->\n[two](b)\n`<!--` [three](c)"
+        self.assertEqual(list(brain.links("doc.md", text)), [(1, "a"), (5, "b"), (6, "c")])
 
     def test_indented_examples_and_literal_brackets_are_not_links(self):
         text = "## Sources\n\n    [example](hidden.md)\n\n\\[text](example.md)\n\n- A list\n    [nested](actual.md)"

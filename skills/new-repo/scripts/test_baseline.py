@@ -617,6 +617,12 @@ class BaselineTests(unittest.TestCase):
         text = "## Sources\n\n    [example](hidden.md)\n\n\\[text](example.md)\n\n- A list\n    [nested](actual.md)"
         self.assertEqual(list(brain.links("doc.md", text)), [(8, "actual.md")])
 
+    def test_indented_code_after_rules_and_setext_headings(self):
+        for boundary in ("---", "***", "_ _ _", "- - -", "Title\n===", "Title\n--"):
+            text = boundary + "\n    [example](hidden.md)\n[doc](real.md)"
+            with self.subTest(boundary=boundary):
+                self.assertEqual(list(brain.links("guide.md", text)), [(len(text.splitlines()), "real.md")])
+
     def test_renaming_a_step_keeps_its_existing_actionlint_finding(self):
         import security
         before, after = Path("before"), Path("after")
@@ -1127,10 +1133,14 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         from unittest.mock import patch
         Path(".github/actionlint.yaml").write_text("invalid: config")
         Path(".github/workflows/caller.yml").write_text("on: push")
+        directory = Path(".github/workflows/examples.yml")
+        directory.mkdir()
+        (directory / "README.md").write_text("examples")
         for path in (Path(".github/actions/one/action.yml"), Path("tools/two/action.yaml")):
             path.parent.mkdir(parents=True)
             path.write_text("name: local")
         def lint(args, *, cwd, stdout):
+            self.assertNotIn(str(directory), args)
             self.assertNotEqual(cwd, self.root)
             self.assertTrue((cwd / ".git").is_dir())
             self.assertFalse(list((cwd / ".git").iterdir()))

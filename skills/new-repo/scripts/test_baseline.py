@@ -1665,3 +1665,48 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertEqual(security.matching_lines(before, after)[3], 4)
         after.write_text("steps:\n" + first.replace("    run:", "    timeout-minutes: 2\n    run:") * 2)
         self.assertNotIn(3, security.matching_lines(before, after))
+
+    def test_code_markers_inside_literal_tags_cannot_open_code(self):
+        for text in ('<span title="`"> [src](missing.md) <span title="`">',
+                     '<span title="[x](a`b)">[real](missing.md)</span> and `code`'):
+            self.assertEqual(list(brain.links("doc.md", text)), [(1, "missing.md")])
+        text = '`<span title="x"> [hidden](x.md)\n</span>` [shown](y.md)'
+        self.assertEqual(list(brain.links("doc.md", text)), [(2, "y.md")])
+
+    def test_inline_comments_continue_lazily_but_not_across_blocks(self):
+        for prefix in ("- > a <!--", "> a <!--"):
+            for indent in ("", "  "):
+                text = prefix + "\n" + indent + "[hidden](x.md) --> [shown](y.md)"
+                self.assertEqual(list(brain.links("doc.md", text)), [(2, "y.md")])
+            for separator in ("\n\n", "\n## ", "\n- "):
+                text = prefix + separator + "[shown](y.md) -->"
+                self.assertEqual(list(brain.links("doc.md", text)), [(1 + separator.count("\n"), "y.md")])
+
+    def test_bare_destinations_cannot_escape_spaces(self):
+        self.assertEqual(list(brain.links("doc.md", r"[bad](my\ file.md)")), [])
+        for dest in ("my%20file.md", "<my file.md>"):
+            self.assertEqual(list(brain.links("doc.md", f"[ok]({dest})")), [(1, "my file.md")])
+        self.assertEqual(list(brain.links("doc.md", r"[ok](a\(b\).md)")), [(1, "a(b).md")])
+
+    def test_first_field_can_move_under_a_named_step_with_a_stable_id(self):
+        import security
+        before, after = Path("before"), Path("after")
+        before.write_text("steps:\n  - run: bad\n    id: build\n")
+        after.write_text("steps:\n  - name: Build\n    run: bad\n    id: build\n")
+        self.assertEqual(security.matching_lines(before, after)[2], 3)
+        self.assertEqual(security.matching_lines(after, before)[3], 2)
+        after.write_text(after.read_text().replace("id: build", "id: another"))
+        self.assertNotIn(2, security.matching_lines(before, after))
+
+    def test_gate_rejects_an_implicit_fork_head(self):
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("commit", "-m", "branch tip")
+        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
+        env = os.environ.copy()
+        env.pop("BASE_REF", None)
+        result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no branch changes", result.stderr)
+        self.assertIn("BASE_REF", result.stderr)

@@ -501,6 +501,35 @@ class BaselineTests(unittest.TestCase):
         self.assertIn(f"{doc} needs a source link", errors)
         self.assertIn(f"Unreachable from brain/BRAIN.md: {doc}", errors)
 
+    def test_block_comments_separate_code_and_hide_closing_line(self):
+        for prefix in ("", "> "):
+            text = f"{prefix}Press ` to toggle.\n{prefix}<!-- hidden ` [example](missing.md) -->"
+            self.assertEqual(list(brain.links("guide.md", text)), [])
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        for comment in ("<!-- note -->", "<!--\ncomment\n-->"):
+            doc.write_text(f"# Feature\n\n{comment} ## Sources\n[impl](../../AGENTS.md)")
+            self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} must end with Sources"])
+        text = "Inline <!-- note --> [one](a)\n<!-- note --> [hidden](b)\n[two](c)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(1, "a"), (3, "c")])
+
+    def test_anonymous_timeout_edit_preserves_zizmor_finding(self):
+        import security
+        current = Path("current")
+        current.mkdir()
+        path = Path("workflow.yml")
+        path.write_text("steps:\n  - run: example\n")
+        loc = {"symbolic": {"route": {"route": [{"Key": "steps"}, {"Index": 0}]}},
+               "concrete": {"location": {"start_point": {"row": 1}}, "feature": "run: example"}}
+        updated = current / path
+        updated.write_text(path.read_text() + "    timeout-minutes: 1\n")
+        self.assertEqual(security.zizmor_key(self.root, path, loc, current), security.zizmor_key(current, path, loc))
+        updated.write_text(path.read_text() + "    if: condition\n")
+        self.assertNotIn(2, security.matching_lines(path, updated))
+
     def test_links_after_comments_keep_their_lines(self):
         text = "Before <!-- [ignored](x) --> [one](a)\n<!--\n[ignore](z)\n-->\n[two](b)\n`<!--` [three](c)"
         self.assertEqual(list(brain.links("doc.md", text)), [(1, "a"), (5, "b"), (6, "c")])

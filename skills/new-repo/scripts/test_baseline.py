@@ -125,7 +125,7 @@ class BaselineTests(unittest.TestCase):
         from unittest.mock import patch
         import security
         item = ("Cargo.lock", "CVE-test", "example")
-        with patch.object(security, "snapshot") as snapshot, patch.object(
+        with patch.object(security, "snapshot") as snapshot, patch.object(security, "git_renames", return_value=[]), patch.object(
             security, "findings", side_effect=[[item], [item], [item], [item, item], [item]]
         ):
             self.assertEqual(security.compare("base"), ({}, 1))
@@ -957,7 +957,9 @@ class BaselineTests(unittest.TestCase):
             finding = {"VulnerabilityID": "CVE-fixture", "PkgName": "demo", "InstalledVersion": version}
             return json.dumps({"Results": [{"Target": "Cargo.lock", "Vulnerabilities": [finding]}]})
         reports = [report("1"), report("1"), report("1"), report("2")]
-        with patch.object(security, "snapshot"), patch.object(subprocess, "check_output", side_effect=reports):
+        with patch.object(security, "snapshot"), patch.object(security, "git_renames", return_value=[]), patch.object(
+            subprocess, "check_output", side_effect=reports
+        ):
             self.assertEqual(security.compare("base"), ({}, 1))
             self.assertEqual(security.compare("base"), ({("Cargo.lock", "CVE-fixture", "demo@2"): 1}, 0))
 
@@ -996,7 +998,7 @@ class BaselineTests(unittest.TestCase):
             return security.lint_findings(root, diagnostics, current)
         with patch.object(security, "snapshot", snapshot), patch.object(
             security, "findings", findings
-        ), patch.object(security, "workflow_renames", return_value={}):
+        ), patch.object(security, "git_renames", return_value=[]):
             self.assertEqual(security.compare("base"), ({}, 2))
             head += step
             key = (f"{path}:14:9", "actionlint/expression", "invalid")
@@ -1014,7 +1016,7 @@ class BaselineTests(unittest.TestCase):
         path.rename(dest)
         self.git("add", "-A")
         self.git("commit", "-m", "rename")
-        renames = security.workflow_renames("HEAD^")
+        renames = dict(security.git_renames("HEAD^", "HEAD"))
         self.assertEqual(renames, {str(path): str(dest)})
         before = self.root / "before"
         (before / path).parent.mkdir(parents=True)
@@ -1203,7 +1205,7 @@ class BaselineTests(unittest.TestCase):
     def test_trivy_disables_snapshot_config_and_ignore_files(self):
         import security
         from unittest.mock import patch
-        with patch.object(security, "snapshot"), patch.object(
+        with patch.object(security, "snapshot"), patch.object(security, "git_renames", return_value=[]), patch.object(
             subprocess, "check_output", return_value=b'{"Results":[]}'
         ) as trivy:
             self.assertEqual(security.compare("base"), ({}, 0))
@@ -1228,6 +1230,8 @@ class BaselineTests(unittest.TestCase):
             Path(stub).chmod(0o755)
         self.git("add", ".")
         self.git("commit", "-m", "stubs")
+        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
         env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", BASE_REF="moving")
         result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)

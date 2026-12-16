@@ -940,10 +940,21 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
     def test_workflow_scanners_ignore_checkout_configuration(self):
         import security
         from unittest.mock import patch
-        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"[]")) as lint, \
+        Path(".github/actionlint.yaml").write_text("invalid: config")
+        Path(".github/workflows/caller.yml").write_text("on: push")
+        def lint(args, *, cwd, stdout):
+            self.assertNotEqual(cwd, self.root)
+            self.assertTrue((cwd / ".git").is_dir())
+            self.assertFalse(list((cwd / ".git").iterdir()))
+            self.assertFalse((cwd / ".github/actionlint.yaml").exists())
+            for name in ("caller.yml", "baseline.yml"):
+                path = Path(".github/workflows") / name
+                self.assertEqual((cwd / path).read_bytes(), path.read_bytes())
+            return subprocess.CompletedProcess(args, 0, b"[]")
+        with patch.object(subprocess, "run", side_effect=lint) as actionlint, \
                 patch.object(subprocess, "check_output", side_effect=[b"[]", b"{}"]) as scanners:
             self.assertEqual(list(security.findings(self.root)), [])
-        self.assertNotEqual(lint.call_args.kwargs["cwd"], self.root)
+        actionlint.assert_called_once()
         self.assertIn("--no-config", scanners.call_args_list[0].args[0])
 
     def test_unique_step_name_matches_across_timeout_change(self):

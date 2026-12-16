@@ -199,6 +199,23 @@ class BaselineTests(unittest.TestCase):
             brain.audit({"doc.md": ["api.rs"]})
         self.assertIn(self.git("rev-parse", "--short", "HEAD"), output.getvalue())
 
+    def test_clean_merge_of_documented_changes_needs_no_review(self):
+        self.git("init", "-q", "-b", "main")
+        Path("api.rs").write_text("old")
+        self.git("add", "api.rs")
+        self.git("commit", "-m", "original")
+        self.git("switch", "-c", "side")
+        Path("api.rs").write_text("new")
+        Path("doc.md").write_text("new")
+        self.git("add", "api.rs", "doc.md")
+        self.git("commit", "-m", "document the new contract")
+        self.git("switch", "main")
+        self.git("merge", "--no-ff", "-m", "land feature", "side")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            brain.audit({"doc.md": ["api.rs"]})
+        self.assertEqual(output.getvalue(), "")
+
     def test_audit_includes_merge_resolution(self):
         self.git("init", "-q", "-b", "main")
         Path("doc.md").touch()

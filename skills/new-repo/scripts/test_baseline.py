@@ -771,6 +771,10 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(list(brain.links("guide.md", text)), [(1, "existing.md")])
         text = "[outer [ref](bad destination)](missing.md)\n\n[ref]: real.md"
         self.assertEqual(list(brain.links("guide.md", text)), [(1, "real.md")])
+        text = "[outer ![alt [inner](inner.md)]](outer.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(1, "inner.md")])
+        text = "[outer ![alt [inner](inner.md)](icon.png)](outer.md)"
+        self.assertEqual(list(brain.links("guide.md", text, images=[])), [(1, "outer.md")])
         text = "[![icon](icon.png)](target.md)"
         self.assertEqual(list(brain.links("guide.md", text, images=[])), [(1, "target.md")])
 
@@ -832,7 +836,9 @@ class BaselineTests(unittest.TestCase):
             self.git("add", branch)
             if branch == "base":
                 Path("notes!.txt").write_text("inherited")
-                self.git("add", "notes!.txt")
+                Path("notes").mkdir()
+                Path("notes/index.md").touch()
+                self.git("add", "notes!.txt", "notes/index.md")
                 Path("surrounded").write_text("before\ninherited\nafter\n")
                 Path("old name").write_text("identical inherited line\n" * 5)
                 self.git("add", "surrounded", "old name")

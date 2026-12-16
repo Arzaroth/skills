@@ -1,3 +1,4 @@
+import collections
 import contextlib
 import io
 import os
@@ -221,3 +222,127 @@ class BaselineTests(unittest.TestCase):
             else:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(result.stdout)
+
+    def test_wrapped_links_and_code_spans(self):
+        text = "[found](\n../AGENTS.md)\n[missing](\ngone.md)\n`` ` [example](ignored.md) ` ``\n[real](last.md)"
+        self.assertEqual(list(brain.links("brain/doc.md", text)), [
+            (1, "AGENTS.md"), (3, "brain/gone.md"), (6, "brain/last.md"),
+        ])
+
+    def test_actionlint_tracks_unchanged_lines_not_identical_messages(self):
+        import security
+        current = Path("current")
+        current.mkdir()
+        Path("ci.yml").write_text("first:\n  bad\nsecond:\n  good\n")
+        diagnostic = dict(filepath="ci.yml", line=2, column=3, kind="syntax", message="bad")
+        (current / "ci.yml").write_text("\nfirst:\n  bad\nsecond:\n  good\n")
+        shifted = list(security.lint_findings(self.root, [diagnostic], current))
+        self.assertEqual(shifted, [("ci.yml:3:3", "actionlint/syntax", "bad")])
+        (current / "ci.yml").write_text("first:\n  good\nsecond:\n  bad\n")
+        self.assertFalse(list(security.lint_findings(self.root, [diagnostic], current)))
+
+    def test_shallow_history_blocks_both_scan_modes(self):
+        import security
+        from unittest.mock import patch
+        for args in ([], ["--base", "main"]):
+            with patch.object(sys, "argv", ["security.py", *args]), patch.object(
+                security, "git", side_effect=["", "true"]
+            ), self.assertRaisesRegex(SystemExit, "git fetch --unshallow"):
+                security.main()
+
+    def test_next_heading_cannot_supply_a_missing_source(self):
+        Path("brain/features").mkdir(parents=True)
+        Path("AGENTS.md").touch()
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        for heading in ("## Notes", "  ## Notes", "# Appendix"):
+            doc.write_text(f"# Feature\n\n## Sources\n{heading}\n[Guide](../../AGENTS.md)")
+            self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}),
+                             [f"{doc} must end with Sources"])
+
+    def test_links_stay_inside_markdown_blocks(self):
+        text = "- literal `\n- [broken](missing.md)\n- literal `\n\n[x](\n\nno.md)\n[y](<foo\nbar>)"
+        self.assertEqual(list(brain.links("doc.md", text)), [(2, "missing.md")])
+        self.assertFalse(list(brain.links("doc.md", "prefix `wrapped\n[x](no.md)` suffix")))
+
+    def test_step_ids_survive_job_reordering_and_display_name_edits(self):
+        import security
+        before, after = Path("before"), Path("after")
+        first = "build:\n  steps:\n    - name: Old\n      id: test\n      run: bad\n"
+        second = "lint:\n  steps:\n    - run: bad\n      id: one\n    - run: good\n      id: two\n"
+        before.write_text(first + second)
+        after.write_text(second + first.replace("Old", "New"))
+        self.assertEqual(security.matching_lines(before, after)[5], 11)
+        after.write_text(first + second.replace("bad", "good").replace("good\n      id: two", "bad\n      id: two"))
+        self.assertNotIn(8, security.matching_lines(before, after))
+
+    def test_merge_patches_in_both_security_modes(self):
+        from unittest.mock import patch
+        import security
+        for args, revisions in (([], "--all"), (["--base", "main"], "base..HEAD")):
+            with patch.object(sys, "argv", ["security.py", *args]), patch.object(
+                security, "git", side_effect=["", "false", "base"]
+            ), patch.object(security, "compare", return_value=(collections.Counter(), 0)), patch.object(
+                subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"[]")
+            ) as run, contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as result:
+                security.main()
+            self.assertEqual(result.exception.code, 0)
+            self.assertIn(f"--log-opts=--diff-merges=first-parent {revisions}", run.call_args_list[0].args[0])
+
+    def test_links_resolve_only_inside_the_repository(self):
+        Path("skills").mkdir()
+        Path("skills/guide.md").touch()
+        Path("alias").symlink_to("skills")
+        Path("outside").symlink_to("..")
+        text = "[guide](alias/guide.md) [bad](outside/guide.md)"
+        targets = list(brain.links("AGENTS.md", text))
+        self.assertEqual(targets[0], (1, "skills/guide.md"))
+        self.assertIn("invalid local target", targets[1][1])
+        Path("AGENTS.md").write_text("[guide](alias/guide.md)")
+        self.assertIn("AGENTS.md:1 missing skills/guide.md",
+                      brain.validate({"AGENTS.md"}, {"AGENTS.md": ["AGENTS.md"]}))
+
+    def test_identical_zizmor_findings_in_different_jobs(self):
+        import json
+        from unittest.mock import patch
+        import security
+        workflows = Path(".github/workflows")
+        workflows.mkdir(parents=True, exist_ok=True)
+        (workflows / "ci.yml").touch()
+        def report(job):
+            location = {
+                "symbolic": {"kind": "Primary", "key": {"Local": {"verbatim_path": ".github/workflows/ci.yml"}},
+                             "route": {"route": [{"Key": "jobs"}, {"Key": job}]}},
+                "concrete": {"feature": "same text"},
+            }
+            return json.dumps([{"ident": "example", "locations": [location]}])
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"[]")), patch.object(
+            subprocess, "check_output", side_effect=[report("test"), "{}", report("deploy"), "{}"]
+        ):
+            self.assertNotEqual(list(security.findings(self.root)), list(security.findings(self.root)))
+
+    def test_heading_and_alias_boundaries(self):
+        text = "# Literal `\n[broken](missing.md)\nend `"
+        self.assertEqual(list(brain.links("doc.md", text)), [(2, "missing.md")])
+        Path("skills/subdir").mkdir(parents=True)
+        Path("alias").symlink_to("skills/subdir")
+        self.assertEqual(list(brain.links("doc.md", "[guide](alias/../guide.md)")),
+                         [(1, "skills/guide.md")])
+
+    def test_step_name_distinguishes_findings_without_ids(self):
+        import security
+        before, after = Path("before"), Path("after")
+        text = "steps:\n  - name: Build\n    run: bad\n  - name: Deploy\n    run: good\n"
+        before.write_text(text)
+        after.write_text(text.replace("bad", "good").replace("Deploy\n    run: good", "Deploy\n    run: bad"))
+        self.assertNotIn(3, security.matching_lines(before, after))
+        def location(step, row):
+            return {
+                "symbolic": {"route": {"route": [{"Key": "steps"}, {"Index": step}]}},
+                "concrete": {"location": {"start_point": {"row": row}}, "feature": "run: bad"},
+            }
+        key = security.zizmor_key(self.root, before, location(0, 2))
+        self.assertNotEqual(key, security.zizmor_key(self.root, after, location(1, 4)))
+        after.write_text(text.replace("steps:\n", "steps:\n  - run: clean\n"))
+        self.assertEqual(key, security.zizmor_key(self.root, after, location(1, 3)))

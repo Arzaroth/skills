@@ -597,6 +597,8 @@ class BaselineTests(unittest.TestCase):
                                ("# Feature `(Planned)`", False),
                                ('# [Feature](https://example.org "formerly (Planned) feature")', False),
                                ("# Feature **(Planned)**", True),
+                               ("# Feature ![Roadmap (Planned)](https://example.org/badge.svg)", False),
+                               ("# Feature ![Roadmap (Planned)][badge]", False),
                                ("# [Feature (Planned)](../../AGENTS.md)", True),
                                ("# Feature\n\n## Roadmap (Planned)", False)):
             doc.write_text(f"{title}\n\n## Sources\nDocumentation pending.")

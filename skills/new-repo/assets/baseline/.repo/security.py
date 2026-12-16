@@ -170,6 +170,11 @@ def anonymous_scripts(lines):
     return {key: items[0] for key, items in scripts.items() if len(items) == 1}
 
 
+def shared_commands(script, other):
+    positions = [(i, line) for line, indexes in script.items() if line in other for i in indexes]
+    return [line for _, line in sorted(positions)]
+
+
 def matching_lines(before, after):
     if not after.is_file():
         return {}
@@ -209,7 +214,7 @@ def matching_lines(before, after):
         used = set(matches.values())
         for key in left.keys() & right.keys():
             old, new = left[key], right[key]
-            if [line for line in old if line in new] != [line for line in new if line in old]:
+            if shared_commands(old, new) != shared_commands(new, old):
                 continue
             for line in old.keys() & new.keys():
                 if len(old[line]) == len(new[line]) == 1:

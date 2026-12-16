@@ -556,6 +556,18 @@ class BaselineTests(unittest.TestCase):
             doc.write_text(f"# Feature\n\n{heading}\n[Guide](../../AGENTS.md)")
             self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [])
 
+        doc.write_text("# Feature\n\n- Detail\n  ## Sources\n  [Guide](../../AGENTS.md)")
+        self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} must end with Sources"])
+
+    def test_inline_comment_cannot_hide_a_later_paragraph(self):
+        for separator in ("\n\n", "\n## Sources\n", "\n- "):
+            text = "Use <!-- to start a comment." + separator + "[link](missing.md) -->"
+            self.assertEqual(list(brain.links("guide.md", text)), [(text.count("\n") + 1, "missing.md")])
+        text = "Use <!-- to start a comment.\n\n[link](missing.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(3, "missing.md")])
+        text = "Text <!-- hidden\n[link](ignored.md) --> [link](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
+
     def test_octopus_reports_only_new_resolution_lines(self):
         import security
         self.git("init", "-q", "-b", "main")
@@ -564,17 +576,24 @@ class BaselineTests(unittest.TestCase):
             self.git("switch", "-c", branch, "main")
             Path(branch).write_text("inherited\n")
             self.git("add", branch)
+            if branch == "base":
+                Path("surrounded").write_text("before\ninherited\nafter\n")
+                self.git("add", "surrounded")
             self.git("commit", "-m", branch)
         self.git("switch", "main")
         self.git("commit", "--allow-empty", "-m", "branch")
         self.git("merge", "--no-ff", "--no-commit", "base", "side")
         Path("base").write_text("inherited\nresolution\n")
+        Path("surrounded").write_text("new before\ninherited\nnew after\n")
         Path("side").chmod(0o755)
         self.git("commit", "-am", "merge")
         item = {"Commit": self.git("rev-parse", "HEAD"), "File": "base", "StartLine": 1}
         self.assertFalse(security.introduced_by_merge(item))
         self.assertTrue(security.introduced_by_merge(dict(item, StartLine=2)))
         self.assertFalse(security.introduced_by_merge(dict(item, File="side")))
+        self.git("config", "diff.interHunkContext", "1")
+        self.assertFalse(security.introduced_by_merge(dict(item, File="surrounded", StartLine=2)))
+        self.assertTrue(security.introduced_by_merge(dict(item, File="surrounded", StartLine=3)))
 
         import json
         inherited = dict(item, RuleID="fixture")
@@ -678,10 +697,12 @@ class BaselineTests(unittest.TestCase):
             self.assertIn("Commit changes", result.stderr)
 
     def test_list_fences_do_not_hide_later_sources(self):
-        for prefix in ("- ", "12. ", "  15. "):
+        for prefix in ("- ", "12. ", "  15. ", "- - ", "1. - "):
             indent = " " * len(prefix)
             text = f"{prefix}~~~md\n{indent}[x](example.md)\n{indent}~~~\n## Sources\n[x](real.md)"
             self.assertEqual(list(brain.links("guide.md", text)), [(5, "real.md")])
+        text = "- - ~~~\n    [x](example.md)\n    ~~~\n    [x](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(4, "real.md")])
         text = "- ~~~\n  [x](example.md)\n\n[x](real.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(4, "real.md")])
 

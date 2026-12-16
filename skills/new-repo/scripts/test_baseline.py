@@ -1240,7 +1240,8 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), [f"--base {base}"] * 2)
         self.assertNotIn("no branch changes", result.stderr)
         result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
         self.assertIn("no branch changes", result.stderr)
         self.assertIn("BASE_REF", result.stderr)
 

@@ -903,6 +903,10 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
     def test_quoted_fence_in_a_list_and_directory_links(self):
         text = "- > ~~~\n  > [example](ignored.md)\n  > ~~~\n\n[doc](real.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(5, "real.md")])
+        text = "- > ~~~\n  > code\n> [real](a.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(3, "a.md")])
+        text = "100. > ~~~\n     > [ignored](x.md)\n     > ~~~\n[doc](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(4, "real.md")])
         Path("manifest.json").touch()
         text = "[file](manifest.json/) [dir](.repo/) [encoded](manifest.json%2F)"
         bad = (1, "not a directory manifest.json")

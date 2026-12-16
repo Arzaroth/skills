@@ -569,10 +569,12 @@ class BaselineTests(unittest.TestCase):
         self.git("commit", "--allow-empty", "-m", "branch")
         self.git("merge", "--no-ff", "--no-commit", "base", "side")
         Path("base").write_text("inherited\nresolution\n")
+        Path("side").chmod(0o755)
         self.git("commit", "-am", "merge")
         item = {"Commit": self.git("rev-parse", "HEAD"), "File": "base", "StartLine": 1}
         self.assertFalse(security.introduced_by_merge(item))
         self.assertTrue(security.introduced_by_merge(dict(item, StartLine=2)))
+        self.assertFalse(security.introduced_by_merge(dict(item, File="side")))
 
     def test_trivy_compares_installed_versions(self):
         import security
@@ -806,3 +808,11 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.git("rev-parse", "moving"), self.git("rev-parse", "HEAD"))
         self.assertEqual(result.stdout.splitlines(), [f"--base {base}"] * 2)
+
+    def test_list_fences_and_indented_examples_respect_container_boundaries(self):
+        for text, expected in (("- ~~~\n  example\n> [real](a.md)", [(3, "a.md")]),
+                               ("- ~~~\n  > [example](ignored.md)\n  ~~~", []),
+                               ("-     [example](ignored.md)", []),
+                               ("-    [real](a.md)", [(1, "a.md")]),
+                               ("> text\n>\n>     [example](ignored.md)", [])):
+            self.assertEqual(list(brain.links("guide.md", text)), expected)

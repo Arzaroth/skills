@@ -288,7 +288,8 @@ class BaselineTests(unittest.TestCase):
             ) as run, contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as result:
                 security.main()
             self.assertEqual(result.exception.code, 0)
-            self.assertIn(f"--log-opts=--diff-merges=first-parent {revisions}", run.call_args_list[0].args[0])
+            mode = "remerge" if args else "first-parent"
+            self.assertIn(f"--log-opts=--diff-merges={mode} {revisions}", run.call_args_list[0].args[0])
 
     def test_links_resolve_only_inside_the_repository(self):
         Path("skills").mkdir()

@@ -38,13 +38,39 @@ def workflow_lines(path):
         yield tuple(parents), line
 
 
+def rename_candidates(lines, other, matched):
+    retained = {field for parents, _ in other for _, step in parents if isinstance(step, tuple)
+                for field in step if field.startswith(b"name:")}
+    candidates = collections.defaultdict(list)
+    for i, (parents, line) in enumerate(lines, 1):
+        if i in matched:
+            continue
+        for index, (indent, step) in enumerate(parents):
+            if not isinstance(step, tuple):
+                continue
+            names = [field for field in step if field.startswith(b"name:")]
+            if len(names) == 1 and names[0] not in retained:
+                fields = tuple(field for field in step if field != names[0])
+                candidates[parents[:index], indent, fields, parents[index + 1:], line].append(i)
+            break
+    return candidates
+
+
 def matching_lines(before, after):
     if not after.is_file():
         return {}
+    previous = list(workflow_lines(before))
+    current = list(workflow_lines(after))
     positions = collections.defaultdict(collections.deque)
-    for number, key in enumerate(workflow_lines(after), 1):
+    for number, key in enumerate(current, 1):
         positions[key].append(number)
-    return {i: positions[key].popleft() for i, key in enumerate(workflow_lines(before), 1) if positions[key]}
+    matches = {i: positions[key].popleft() for i, key in enumerate(previous, 1) if positions[key]}
+    removed = rename_candidates(previous, current, matches)
+    added = rename_candidates(current, previous, set(matches.values()))
+    for key in removed.keys() & added.keys():
+        if len(removed[key]) == len(added[key]) == 1:
+            matches[removed[key][0]] = added[key][0]
+    return matches
 
 
 def lint_findings(root, diagnostics, current=None):

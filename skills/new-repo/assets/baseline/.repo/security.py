@@ -1,6 +1,8 @@
 import argparse
 import collections
 import json
+import shutil
+import tarfile
 import subprocess
 import tempfile
 from pathlib import Path
@@ -33,15 +35,46 @@ def findings(root):
 
 
 def snapshot(ref, root):
-    paths = git("ls-tree", "-r", "--name-only", "-z", ref).split("\0")
-    for path in paths:
-        if path.startswith(".github/workflows/") or Path(path).name in {
-            "Cargo.lock", "pnpm-lock.yaml", "package-lock.json", "yarn.lock",
-            "go.mod", "go.sum", "uv.lock", "poetry.lock", "requirements.txt", "Gemfile.lock",
-        }:
-            dest = root / path
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(subprocess.check_output(["git", "show", f"{ref}:{path}"]))
+    with tempfile.TemporaryFile() as archive:
+        subprocess.run(["git", "archive", "--format=tar", ref], stdout=archive, check=True)
+        archive.seek(0)
+        with tarfile.open(fileobj=archive, mode="r:") as tree:
+            for member in tree:
+                if not member.isfile():
+                    continue
+                dest = root / member.name
+                if not dest.resolve().is_relative_to(root.resolve()):
+                    raise SystemExit("Unexpected archive path")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with tree.extractfile(member) as source, dest.open("wb") as target:
+                    shutil.copyfileobj(source, target)
+
+
+def compare(base):
+    with tempfile.TemporaryDirectory() as tmp:
+        before = collections.Counter()
+        if base:
+            root = Path(tmp) / "base"
+            root.mkdir()
+            snapshot(base, root)
+            before.update(findings(root))
+        current = Path(tmp) / "current"
+        current.mkdir()
+        snapshot("HEAD", current)
+        after = collections.Counter(findings(current))
+    return after - before, sum((after & before).values())
+
+
+def leak_report(report):
+    try:
+        items = json.loads(report.stdout)
+    except (ValueError, UnicodeError):
+        items = None
+    if not isinstance(items, list) or report.returncode not in (0, 1) or (report.returncode and not items):
+        raise SystemExit(f"Betterleaks failed (exit {report.returncode}). Check scanner installation and Git history.")
+    for item in items:
+        print(f"{item['File']}:{item['StartLine']} {item['RuleID']} in {item['Commit'][:10]}")
+    return bool(items)
 
 
 def main():
@@ -51,6 +84,8 @@ def main():
     base = git("merge-base", args.base, "HEAD") if args.base else None
     if base and git("status", "--porcelain"):
         raise SystemExit("Commit changes before scanning the branch. Use mise run check while editing.")
+    if not base and git("rev-parse", "--is-shallow-repository") == "true":
+        raise SystemExit("Fetch full history before auditing: git fetch --unshallow")
     leaks = ["betterleaks", "git", "--redact", "--no-banner", "--report-path", "-",
              "--report-format", "json"]
     semgrep = ["semgrep", "scan", "--config", ".repo/semgrep.yml", "--metrics=off",
@@ -59,24 +94,15 @@ def main():
         leaks.append(f"--log-opts={base}..HEAD")
         semgrep.extend(["--baseline-commit", base])
     report = subprocess.run(leaks, capture_output=True)
-    if report.returncode and not report.stdout.strip():
-        raise SystemExit("Betterleaks failed without a report")
-    for item in json.loads(report.stdout or b"[]") or []:
-        print(f"{item['File']}:{item['StartLine']} {item['RuleID']} in {item['Commit'][:10]}")
-    failed = report.returncode != 0
+    failed = leak_report(report)
     for command in (["actionlint", "-shellcheck="], semgrep):
         failed |= subprocess.run(command).returncode != 0
-    with tempfile.TemporaryDirectory() as tmp:
-        before = collections.Counter()
-        if base:
-            snapshot(base, Path(tmp))
-            before.update(findings(Path(tmp)))
-        current = collections.Counter(findings(Path.cwd()))
-        for path, issue, detail in (current - before).elements():
-            package = f" ({detail})" if issue.startswith(("CVE-", "GHSA-")) else ""
-            print(f"{path}: {issue}{package}")
-            failed = True
-        print(f"{sum((current & before).values())} existing workflow or dependency findings")
+    added, existing = compare(base)
+    for path, issue, detail in added.elements():
+        package = f" ({detail})" if issue.startswith(("CVE-", "GHSA-")) else ""
+        print(f"{path}: {issue}{package}")
+        failed = True
+    print(f"{existing} existing workflow or dependency findings")
     raise SystemExit(int(failed))
 
 

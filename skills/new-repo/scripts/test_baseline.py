@@ -556,6 +556,8 @@ class BaselineTests(unittest.TestCase):
             doc.write_text(f"# Feature\n\n{heading}\n[Guide](../../AGENTS.md)")
             self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [])
 
+        doc.write_text("")
+        self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} must end with Sources"])
         doc.write_text("# Feature (Planned)\n\n## Sources\n[unused]: missing.md")
         self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} must end with Sources"])
         doc.write_text("# Feature\n\n- Detail\n  ## Sources\n  [Guide](../../AGENTS.md)")
@@ -591,6 +593,10 @@ class BaselineTests(unittest.TestCase):
         self.assertNotIn(4, security.matching_lines(before, after))
         before.write_text("steps:\n" + step * 2)
         self.assertNotIn(4, security.matching_lines(after, before))
+        before.write_text("steps:\n  - run: bad\n")
+        after.write_text("steps:\n  - id: check\n    run: bad\n")
+        self.assertEqual(security.matching_lines(before, after)[2], 3)
+        self.assertEqual(security.matching_lines(after, before)[3], 2)
 
     def test_octopus_reports_only_new_resolution_lines(self):
         import security

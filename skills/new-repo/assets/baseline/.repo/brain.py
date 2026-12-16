@@ -73,28 +73,37 @@ def protect_comment_examples(text):
 def prose(text):
     fence = None
     comment = False
-    list_indent = 0
+    indents = [0]
+    quote_depth = 0
     paragraph = False
     for number, line in enumerate(protect_comment_examples(text).splitlines(), 1):
+        prefix = re.match(r"(?: {0,3}>[ \t]?)*", line)[0] if not comment else ""
+        if not comment and quote_depth != prefix.count(">"):
+            quote_depth = prefix.count(">")
+            indents = [0]
+            paragraph = False
+            fence = None
+        line = line[len(prefix):]
         indent = len(line[:len(line) - len(line.lstrip())].expandtabs(4))
-        if fence and (not line.strip() or indent >= list_indent):
-            if re.fullmatch(r" {0,3}" + fence + fence[0] + r"*\s*", line.expandtabs(4)[list_indent:]):
+        if fence and (not line.strip() or indent >= indents[-1]):
+            if re.fullmatch(r" {0,3}" + fence + fence[0] + r"*\s*", line.expandtabs(4)[indents[-1]:]):
                 fence = None
             continue
         fence = None
-        if not comment and line.strip() and indent < list_indent:
-            list_indent = 0
-        if not comment and not paragraph and line.strip() and indent >= list_indent + 4:
+        while not comment and line.strip() and indent < indents[-1]:
+            indents.pop()
+        if not comment and not paragraph and line.strip() and indent >= indents[-1] + 4:
             continue
-        if not comment and (item := re.match(r" {0,3}(?:[-+*]|[0-9]+[.)])[ \t]+", line)):
-            list_indent = len(item[0].expandtabs(4))
-        content = line.expandtabs(4)[list_indent:]
+        content = line.expandtabs(4)[indents[-1]:]
+        if not comment and (item := re.match(r" {0,3}(?:[-+*]|[0-9]+[.)]) +", content)):
+            indents.append(indents[-1] + item.end())
+            content = content[item.end():]
         if not comment and (match := re.match(r" {0,3}(`{3,}|~{3,})", content)):
             if match[1][0] != "`" or "`" not in content[match.end():]:
                 fence = match[1]
                 paragraph = False
                 continue
-        visible = []
+        visible = [prefix]
         cursor = 0
         while cursor < len(line):
             if comment:
@@ -166,15 +175,20 @@ def mask_code(body):
 
     if "`" not in body:
         return body
-    protected = list(body)
-    for start, end, _ in destinations(body):
-        protected[start:end] = body[start:end].replace("`", "\0")
     cursor = 0
     parts = []
-    for match in CODE_SPAN.finditer("".join(protected)):
-        parts.extend((body[cursor:match.start()], mask(match)))
-        cursor = match.end()
-    return "".join(parts) + body[cursor:]
+    spans = iter(destinations(body))
+    link = next(spans, None)
+    copied = 0
+    while code := CODE_SPAN.search(body, cursor):
+        while link and (link[0] < cursor or link[1] <= code.start()):
+            link = next(spans, None)
+        if link and link[0] <= code.start():
+            cursor = link[1]
+            continue
+        parts.extend((body[copied:code.start()], mask(code)))
+        copied = cursor = code.end()
+    return "".join(parts) + body[copied:]
 
 
 def link_targets(text, definition_lines=None):

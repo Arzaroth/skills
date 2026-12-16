@@ -1720,3 +1720,44 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no branch changes", result.stderr)
         self.assertIn("BASE_REF", result.stderr)
+
+    def test_html_instructions_declarations_and_cdata_end_at_their_delimiter(self):
+        for start, close in (("<?example", "?>"), ("<!DOCTYPE html", ">"), ("<![CDATA[", "]]>")):
+            for prefix in ("", "> "):
+                text = "\n".join(prefix + s for s in (start, "", "[raw](missing.md)", close + " [raw](bad.md)",
+                                                     "[real](ok.md)"))
+                self.assertEqual(list(brain.links("guide.md", text)), [(5, "ok.md")])
+            text = start + close + " [raw](missing.md)\n[shown](ok.md)"
+            self.assertEqual(list(brain.links("guide.md", text)), [(2, "ok.md")])
+            text = "Text <!-- [real](ok.md)\n" + start + "\n-->\n" + close
+            self.assertEqual(list(brain.links("guide.md", text)), [(1, "ok.md")])
+        self.assertEqual(list(brain.links("guide.md", "<?example\n[example](missing.md)\n?>")), [])
+        self.assertEqual(list(brain.links("guide.md", "<!foo\n[real](ok.md)")), [(2, "ok.md")])
+
+    def test_raw_directives_and_standalone_tags_cannot_provide_sources(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        for start, close in (("<?example", "?>"), ("<!DOCTYPE html", ">"), ("<![CDATA[", "]]>"), ("<span>", "</span>")):
+            doc.write_text(f"# Example\n\n## Sources\n\n{start}\n[src](../../AGENTS.md)\n{close}")
+            self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} needs a source link"])
+
+    def test_anonymous_script_matches_only_unique_unchanged_lines(self):
+        import security
+        before, after = Path("before"), Path("after")
+        for marker in ("|", ">-", "|+"):
+            step = f"  - run: {marker}\n      echo bad\n"
+            edited = step + "      echo added\n"
+            before.write_text("steps:\n" + step)
+            after.write_text("steps:\n" + edited)
+            self.assertEqual(security.matching_lines(before, after)[3], 3)
+            self.assertNotIn(4, security.matching_lines(after, before))
+            after.write_text("steps:\n" + edited * 2)
+            self.assertNotIn(3, security.matching_lines(before, after))
+            self.assertNotIn(3, security.matching_lines(after, before))
+            after.write_text("steps:\n" + edited.replace("echo added", "echo bad"))
+            self.assertNotIn(3, security.matching_lines(before, after))
+            after.write_text("steps:\n" + edited + "    shell: bash\n")
+            self.assertNotIn(3, security.matching_lines(before, after))

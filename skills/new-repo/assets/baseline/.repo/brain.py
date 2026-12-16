@@ -250,7 +250,7 @@ def prose(text):
                 continue
         if not comment and re.match(r" {0,3}<(pre|script|style|textarea)(?=[ \t>]|$)", content, re.I):
             if not RAW_END.search(content):
-                outer = r"(?: {0,3}> ?){" + str(quote_depth) + "}"
+                outer = r"(?: {0,3}>(?: |(?! ))){" + str(quote_depth) + "}"
                 nested = r"(?: {0,3}> ?){" + str(quote[0].count(">")) + "}" if quote else r"| *$"
                 raw_block = re.compile(outer + "(?:" + " " * indents[-1] + nested + ")")
             paragraph = False

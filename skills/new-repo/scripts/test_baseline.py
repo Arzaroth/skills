@@ -453,3 +453,25 @@ class BaselineTests(unittest.TestCase):
         for marker in ("-", "1.", ">"):
             doc.write_text(f"# Feature\n\n## Sources\n\n{marker} [Guide](../../AGENTS.md)\n---")
             self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [])
+
+    def test_history_checks_reject_a_depth_one_clone(self):
+        self.git("init", "-q")
+        Path("brain").mkdir()
+        Path("AGENTS.md").touch()
+        Path("brain/BRAIN.md").write_text("[a](a.md)")
+        Path("brain/a.md").touch()
+        Path("brain/impact.json").write_text('{"brain/a.md":["AGENTS.md"]}')
+        self.git("add", ".")
+        self.git("commit", "-m", "docs")
+        Path("AGENTS.md").write_text("changed")
+        self.git("commit", "-am", "drift")
+        self.git("clone", "--depth=1", self.root.as_uri(), "shallow")
+        command = [sys.executable, ".repo/brain.py"]
+        subprocess.run(command, cwd="shallow", check=True)
+        for args in (["--audit"], ["--base", "HEAD"]):
+            result = subprocess.run(command + args, cwd="shallow", text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("git fetch --unshallow", result.stderr)
+        self.git("-C", "shallow", "fetch", "--unshallow")
+        output = subprocess.check_output(command + ["--audit"], cwd="shallow", text=True)
+        self.assertIn("Review brain/a.md", output)

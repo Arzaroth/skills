@@ -70,7 +70,7 @@ def rename_candidates(lines, other, matched):
                     break
                 fields = (names[0],)
             else:
-                fields = tuple(field for field in step if field not in names)
+                fields = tuple(field for field in step if field not in names and not field.startswith(b"timeout-minutes:"))
             nested = parents[index + 1:]
             if not nested and line[indent:].startswith(b"- "):
                 line = b" " * (indent + 2) + line[indent + 2:]

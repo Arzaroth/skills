@@ -580,10 +580,49 @@ class BaselineTests(unittest.TestCase):
         def report(version):
             finding = {"VulnerabilityID": "CVE-fixture", "PkgName": "demo", "InstalledVersion": version}
             return json.dumps({"Results": [{"Target": "Cargo.lock", "Vulnerabilities": [finding]}]})
-        tree = Path("tree")
-        tree.mkdir()
-        with patch.object(subprocess, "check_output", side_effect=[report("1"), report("2")]):
-            self.assertNotEqual(list(security.findings(tree)), list(security.findings(tree)))
+        reports = [report("1"), report("1"), report("1"), report("2")]
+        with patch.object(security, "snapshot"), patch.object(subprocess, "check_output", side_effect=reports):
+            self.assertEqual(security.compare("base"), ({}, 1))
+            self.assertEqual(security.compare("base"), ({("Cargo.lock", "CVE-fixture", "demo@2"): 1}, 0))
+
+    def test_malformed_base_map_identifies_the_revision(self):
+        self.git("init", "-q")
+        Path("AGENTS.md").touch()
+        Path("brain").mkdir()
+        Path("brain/BRAIN.md").touch()
+        mapping = Path("brain/impact.json")
+        mapping.write_text("{")
+        self.git("add", ".")
+        self.git("commit", "-m", "malformed")
+        base = self.git("rev-parse", "HEAD")
+        mapping.write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
+        self.git("commit", "-am", "repair")
+        result = subprocess.run([sys.executable, ".repo/brain.py", "--base", "HEAD^"],
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(result.stderr.startswith(f"{base}:brain/impact.json:"), result.stderr)
+
+    def test_compare_shifted_renamed_and_duplicated_diagnostics(self):
+        import security
+        from unittest.mock import patch
+        path = ".github/workflows/test.yml"
+        step = "      - name: Build\n        if: bad\n        run: build\n"
+        workflow = "jobs:\n  first:\n    steps:\n" + step + "  second:\n    steps:\n" + step
+        head = "# header\n" + workflow.replace("Build", "Compile", 1)
+        def snapshot(ref, root):
+            (root / path).parent.mkdir(parents=True)
+            (root / path).write_text(workflow if ref == "base" else head)
+        def findings(root, current=None):
+            diagnostics = [
+                dict(filepath=path, line=i, column=9, kind="expression", message="invalid")
+                for i, line in enumerate((root / path).read_text().splitlines(), 1) if "if: bad" in line
+            ]
+            return security.lint_findings(root, diagnostics, current)
+        with patch.object(security, "snapshot", snapshot), patch.object(security, "findings", findings):
+            self.assertEqual(security.compare("base"), ({}, 2))
+            head += step
+            key = (f"{path}:14:9", "actionlint/expression", "invalid")
+            self.assertEqual(security.compare("base"), ({key: 1}, 2))
 
     def test_zizmor_matches_a_renamed_step_against_the_current_tree(self):
         import security

@@ -602,6 +602,15 @@ class BaselineTests(unittest.TestCase):
         text = "- <!-- note\n  [hidden](x.md)\n\n## Sources\n[doc](real.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(5, "real.md")])
 
+        text = "- text <!--\n[hidden](missing.md) -->\n\n[visible](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(4, "real.md")])
+
+    def test_shortcut_after_image_is_a_link(self):
+        images = []
+        text = "![alt][img][doc]\n\n[img]: icon.png\n[doc]: real.md"
+        self.assertEqual(list(brain.links("guide.md", text, images=images)), [(1, "real.md")])
+        self.assertEqual(images, [(1, "icon.png")])
+
     def test_escaped_brackets_in_reference_labels(self):
         text = r"[guide][api\[v2\]]" + "\n\n" + r"[api\[v2\]]: missing.md"
         self.assertEqual(list(brain.links("guide.md", text)), [(1, "missing.md")])

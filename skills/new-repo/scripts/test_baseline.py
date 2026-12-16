@@ -375,13 +375,19 @@ class BaselineTests(unittest.TestCase):
         command = [sys.executable, ".repo/brain.py"]
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("missing build/guide.md", result.stderr)
+        self.assertIn("invalid local alias build/guide.md", result.stderr)
         self.git("add", "-f", "build/guide.md")
         subprocess.run(command, check=True)
         Path("alias").symlink_to("brain", target_is_directory=True)
         Path("brain/BRAIN.md").write_text("[map](/alias/impact.json)")
         self.git("add", "alias")
         subprocess.run(command, check=True)
+        Path("brain/local.md").symlink_to("../AGENTS.md")
+        Path(".gitignore").write_text("build/\nbrain/local.md\n")
+        Path("brain/BRAIN.md").write_text("[ignored](/alias/local.md)")
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid local alias brain/local.md", result.stderr)
 
     def test_raw_block_examples_cannot_cite_sources(self):
         Path("AGENTS.md").touch()
@@ -394,6 +400,12 @@ class BaselineTests(unittest.TestCase):
             doc.write_text("# Example\n\n## Sources\n" + text)
             self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} needs a source link"])
             self.assertEqual(list(brain.links("guide.md", text + "\n[real](file.md)")), [(6, "file.md")])
+
+    def test_html_blocks_end_at_closers_and_keep_literal_quotes(self):
+        for text in ("- <pre>\n  > [x](bad.md)\n  </pre>", "<pre>\n</style>", "<pre></TEXTAREA>"):
+            self.assertEqual(list(brain.links("guide.md", text + "\n[x](ok.md)")),
+                             [(len(text.splitlines()) + 1, "ok.md")])
+        self.assertEqual(list(brain.links("guide.md", "[outer [inner][x]](missing.md)\n\n[x]: <>")), [])
 
     def test_reference_parentheses_and_escaped_angle_destinations(self):
         for target in ("bad)", "(bad", "bad)("):
@@ -440,6 +452,10 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(list(brain.links("doc.md", text)), [(2, "missing.md")])
         Path("skills/subdir").mkdir(parents=True)
         Path("alias").symlink_to("skills/subdir")
+        Path("skills/guide.md").touch()
+        Path("AGENTS.md").write_text("[guide](alias/../guide.md)")
+        files = {"skills/guide.md", "AGENTS.md"}
+        self.assertEqual(brain.validate(files, {"AGENTS.md": ["AGENTS.md"]}, {"alias"}), ["Missing brain/BRAIN.md"])
         self.assertEqual(list(brain.links("doc.md", "[guide](alias/../guide.md)")),
                          [(1, "skills/guide.md")])
 

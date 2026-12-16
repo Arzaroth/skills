@@ -576,6 +576,17 @@ class BaselineTests(unittest.TestCase):
         self.assertTrue(security.introduced_by_merge(dict(item, StartLine=2)))
         self.assertFalse(security.introduced_by_merge(dict(item, File="side")))
 
+        import json
+        inherited = dict(item, RuleID="fixture")
+        introduced = dict(inherited, StartLine=2)
+        for items, expected in (([inherited], False), ([inherited, introduced], True)):
+            output = io.StringIO()
+            report = subprocess.CompletedProcess([], 1, json.dumps(items))
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(security.leak_report(report, octopus=True), expected)
+            self.assertNotIn("base:1 ", output.getvalue())
+            self.assertEqual("base:2 " in output.getvalue(), expected)
+
     def test_trivy_compares_installed_versions(self):
         import security
         import json
@@ -868,3 +879,39 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
             self.assertEqual(list(brain.links("guide.md", text)), [(1, "one.md"), (2, "two.md")])
         text = '[doc]: one.md\n"Syntax: <!--"\n\n[doc]\n[more](two.md)'
         self.assertCountEqual(brain.links("guide.md", text), [(4, "one.md"), (5, "two.md")])
+
+    def test_workflow_scanners_ignore_checkout_configuration(self):
+        import security
+        from unittest.mock import patch
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"[]")) as lint, \
+                patch.object(subprocess, "check_output", side_effect=[b"[]", b"{}"]) as scanners:
+            self.assertEqual(list(security.findings(self.root)), [])
+        self.assertNotEqual(lint.call_args.kwargs["cwd"], self.root)
+        self.assertIn("--no-config", scanners.call_args_list[0].args[0])
+
+    def test_unique_step_name_matches_across_timeout_change(self):
+        import security
+        before, after = Path("before"), Path("after")
+        step = "  - name: Build\n    timeout-minutes: 2\n    run: bad\n"
+        before.write_text("steps:\n" + step)
+        after.write_text(before.read_text().replace("minutes: 2", "minutes: 3"))
+        self.assertEqual(security.matching_lines(before, after)[4], 4)
+        before.write_text("steps:\n" + step + step.replace("bad", "good"))
+        after.write_text(before.read_text().replace("minutes: 2", "minutes: 3"))
+        self.assertNotIn(4, security.matching_lines(before, after))
+
+    def test_quoted_fence_in_a_list_and_directory_links(self):
+        text = "- > ~~~\n  > [example](ignored.md)\n  > ~~~\n\n[doc](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(5, "real.md")])
+        Path("manifest.json").touch()
+        text = "[file](manifest.json/) [dir](.repo/) [encoded](manifest.json%2F)"
+        bad = (1, "not a directory manifest.json")
+        self.assertEqual(list(brain.links("guide.md", text)), [bad, (1, ".repo"), bad])
+
+    def test_audit_keeps_a_newline_at_the_start_of_a_filename(self):
+        from unittest.mock import patch
+        log = "\0/commit/abc123\0\n\nModels.js\0"
+        output = io.StringIO()
+        with patch.object(brain, "git", side_effect=["12345678", log]), contextlib.redirect_stdout(output):
+            brain.audit({"brain/doc.md": ["Models.js"]})
+        self.assertEqual(output.getvalue(), "")

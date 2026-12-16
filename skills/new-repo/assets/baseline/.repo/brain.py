@@ -134,19 +134,25 @@ def protect_comment_examples(text):
     return "".join(result)
 
 
-def inline_comment_closes(lines, number, cursor, depth, indent):
+def inline_comment_closes(lines, number, cursor, depth, indent, nested):
     if "-->" in lines[number - 1][cursor:]:
         return True
+    outer = re.compile(r"(?: {0,3}>(?: |(?! ))){" + str(depth) + "}")
     for index in range(number, len(lines)):
-        line = lines[index]
-        prefix = re.match(r"(?: {0,3}>[ \t]?)*", line)[0]
-        body = line[len(prefix):].expandtabs(4)
-        if indent and not body.startswith(" " * indent) and re.match(r" *[0-9]{1,9}[.)](?:\s|$)", body):
+        line = lines[index].expandtabs(4)
+        container = outer.match(line)
+        if not container:
             break
+        body = line[container.end():]
+        if indent and not body.startswith(" " * indent):
+            if nested or re.match(r" *[0-9]{1,9}[.)](?:\s|$)", body):
+                break
         body = body.removeprefix(" " * indent)
+        prefix = re.match(r"(?: {0,3}> ?)*", body)[0]
+        body = body[len(prefix):]
         if re.fullmatch(r" {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|=+|-+)[ \t]*", body):
             break
-        if prefix.count(">") != depth or not body.strip() or re.match(
+        if prefix.count(">") != nested or not body.strip() or re.match(
             r" {0,3}(?:#{1,6}(?:\s|$)|`{3,}|~{3,}|<!--|(?:[-*+]|0{0,8}1[.)])\s+\S)", body
         ):
             break
@@ -256,7 +262,7 @@ def prose(text):
                 raw_block = re.compile(outer + "(?:" + " " * indents[-1] + nested + ")")
             paragraph = False
             continue
-        depth = quote_depth + (quote[0].count(">") if quote else 0)
+        nested_quotes = quote[0].count(">") if quote else 0
         visible = []
         cursor = 0
         while cursor < len(line):
@@ -278,7 +284,9 @@ def prose(text):
                 cursor = start + 4
                 block_comment = line.find("<!--") == start and bool(re.match(r" {0,3}<!--", content))
                 comment = not escaped and (
-                    block_comment or inline_comment_closes(lines, number, cursor + len(prefix), depth, indents[-1])
+                    block_comment or inline_comment_closes(
+                        lines, number, cursor + len(prefix), quote_depth, indents[-1], nested_quotes
+                    )
                 )
                 visible.append(segment + (" " if comment else "<!--"))
         line = "".join(visible)

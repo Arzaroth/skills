@@ -14,7 +14,8 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True, errors="surrogateescape")
 
 
-LINK_END = re.compile(r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)""")
+LINK_TITLE = r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))"""
+LINK_END = re.compile(r"(?:\s+" + LINK_TITLE + r")?\s*\)")
 
 
 DESTINATION_ESCAPE = re.compile(
@@ -43,6 +44,13 @@ def image_label(text, start):
 def destinations(line, descriptions=None, definitions=None):
     cursor = 0
     labels = []
+
+    def accept_link():
+        for index in reversed(range(len(labels))):
+            if labels[index] is None or image_label(line, labels[index]):
+                break
+            labels[index] = None
+
     for match in re.finditer(r"\\.|\[|\](?:\(\s*)?", line):
         if match.start() < cursor:
             continue
@@ -52,6 +60,8 @@ def destinations(line, descriptions=None, definitions=None):
         if not match[0].startswith("]") or not labels:
             continue
         opening = labels.pop()
+        if opening is None:
+            continue
         image = image_label(line, opening)
         if match[0] == "]":
             if image and descriptions is not None:
@@ -66,6 +76,8 @@ def destinations(line, descriptions=None, definitions=None):
                 cursor = tail.end()
                 if image and descriptions is not None:
                     descriptions.append((opening, match.start()))
+                if not image:
+                    accept_link()
                 yield match.start(), cursor, unescape(line[start+1:end]), image
             continue
         depth = 0
@@ -85,6 +97,8 @@ def destinations(line, descriptions=None, definitions=None):
                     cursor = tail.end()
                     if image and descriptions is not None:
                         descriptions.append((opening, match.start()))
+                    if not image:
+                        accept_link()
                     yield match.start(), cursor, unescape(line[start:index]), image
                 break
 
@@ -284,9 +298,9 @@ def blocks(text):
 LABEL_CHAR = r"(?:\\[^\n]|[^\\\[\]])"
 DEFINITION = re.compile(
     r"^ {0,3}\[(" + LABEL_CHAR + r"""+)\]:[ \t]*(?:\n[ \t]*)?(?:<([^<>\n]+)>|([^\s<>]+))"""
-    r"""(?:(?:[ \t]+|[ \t]*\n[ \t]*)(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$""", re.M,
+    r"(?:(?:[ \t]+|[ \t]*\n[ \t]*)" + LINK_TITLE + r")?[ \t]*$", re.M,
 )
-REFERENCE = re.compile(r"(?<!\\)\[(" + LABEL_CHAR + r"+)\](?:\[(" + LABEL_CHAR + r"*)\]|(?![(\[]))")
+REFERENCE = re.compile(r"(?<!\\)\[(" + LABEL_CHAR + r"+)\](?:\[(" + LABEL_CHAR + r"*)\]|(?!\[))")
 
 
 def label(text):
@@ -329,6 +343,7 @@ def link_targets(text, definition_lines=None):
         sections.append((first, mask_code(body[offset:])))
     for number, body in sections:
         references = []
+        inline_closers = set()
         cursor = 0
         descriptions = []
         inline = list(destinations(body, descriptions, definitions))
@@ -336,6 +351,7 @@ def link_targets(text, definition_lines=None):
             hidden = image or any(left < start < right for left, right in descriptions)
             yield number + body.count("\n", 0, start), target, hidden
             if definitions:
+                inline_closers.add(start)
                 references.append(body[cursor:start + 2])
                 references.append(re.sub(r"[^\n]", " ", body[start + 2:end]))
                 cursor = end
@@ -343,6 +359,8 @@ def link_targets(text, definition_lines=None):
             references.append(body[cursor:])
             body = "".join(references)
             for match in REFERENCE.finditer(body):
+                if match.end(1) in inline_closers:
+                    continue
                 target = definitions.get(label(match[2] or match[1]))
                 if target:
                     start = match.start()

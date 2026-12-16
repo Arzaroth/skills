@@ -109,7 +109,7 @@ class BaselineTests(unittest.TestCase):
     def test_audit_includes_deletions(self):
         from unittest.mock import patch
         output = io.StringIO()
-        with patch.object(brain, "git", side_effect=["12345678", "\0abc123\0\nsrc/deleted.rs\0"]), contextlib.redirect_stdout(output):
+        with patch.object(brain, "git", side_effect=["12345678", "\0/commit/abc123\0\nsrc/deleted.rs\0"]), contextlib.redirect_stdout(output):
             brain.audit({"brain/doc.md": ["src/*.rs"]})
         self.assertIn("abc123", output.getvalue())
 
@@ -152,3 +152,72 @@ class BaselineTests(unittest.TestCase):
         with patch.object(Path, "replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
             baseline.replace(Path("CLAUDE.md"), b"new", 0o644)
         self.assertEqual(Path("CLAUDE.md").read_bytes(), original)
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-c", "user.name=Tests", "-c", "user.email=tests@example.org",
+                                        *args], text=True, stderr=subprocess.PIPE).strip()
+
+    def test_snapshot_uses_original_regular_blobs(self):
+        import security
+        self.git("init", "-q")
+        Path(".gitattributes").write_text("*.lock export-ignore\n*.yml export-subst\n")
+        Path("app.lock").write_bytes(b"lock\0")
+        Path("job.yml").write_text("$Format:%H$")
+        Path("outside").symlink_to("/etc")
+        self.git("add", ".")
+        self.git("commit", "-m", "snapshot")
+        root = Path("tree")
+        security.snapshot("HEAD", root)
+        self.assertEqual((root / "app.lock").read_bytes(), b"lock\0")
+        self.assertEqual((root / "job.yml").read_text(), "$Format:%H$")
+        self.assertFalse((root / "outside").is_symlink())
+
+    def test_audit_includes_merge_resolution(self):
+        self.git("init", "-q", "-b", "main")
+        Path("doc.md").touch()
+        Path("api.rs").touch()
+        self.git("add", ".")
+        self.git("commit", "-m", "base")
+        self.git("switch", "-c", "side")
+        self.git("commit", "--allow-empty", "-m", "side")
+        self.git("switch", "main")
+        self.git("merge", "--no-ff", "--no-commit", "side")
+        Path("api.rs").write_text("merge only")
+        self.git("commit", "-am", "merge")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            brain.audit({"doc.md": ["api.rs"]})
+        self.assertIn(self.git("rev-parse", "--short", "HEAD"), output.getvalue())
+
+    def test_link_whitespace_and_incomplete_links(self):
+        text = '[a]( missing.md ) [b](<a b> "title") [c](api.md\n)\n[d](<bad>\n[e](bad "title"'
+        self.assertEqual(list(brain.links("doc.md", text)), [(1, "missing.md"), (1, "a b"), (1, "api.md")])
+
+    def test_audit_runs_both_checks(self):
+        Path(".repo/scan").write_text('#!/bin/sh\necho scan\nexit "$SCAN"\n')
+        for brain_code in (0, 1):
+            Path(".repo/brain.py").write_text(f"print('brain')\nraise SystemExit({brain_code})")
+            for scan_code in (0, 1):
+                result = subprocess.run(["mise-tasks/audit"], env=dict(os.environ, SCAN=str(scan_code)),
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, brain_code or scan_code)
+                self.assertEqual(result.stdout.splitlines(), ["brain", "scan"])
+
+    def test_gate_requires_shared_history(self):
+        self.git("init", "-q")
+        self.git("commit", "--allow-empty", "-m", "base")
+        base = self.git("rev-parse", "HEAD")
+        unrelated = self.git("commit-tree", "HEAD^{tree}", "-m", "other")
+        for stub in ("mise", ".repo/test", ".repo/scan"):
+            Path(stub).write_text('#!/bin/sh\necho "$@"\n')
+            Path(stub).chmod(0o755)
+        Path(".repo/brain.py").write_text("import sys\nprint(*sys.argv[1:])")
+        for ref in ("", unrelated, base):
+            env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", BASE_REF=ref)
+            result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)
+            if ref == base:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.count(f"--base {ref}"), 2)
+            else:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(result.stdout)

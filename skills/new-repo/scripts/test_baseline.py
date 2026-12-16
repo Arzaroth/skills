@@ -556,6 +556,8 @@ class BaselineTests(unittest.TestCase):
             doc.write_text(f"# Feature\n\n{heading}\n[Guide](../../AGENTS.md)")
             self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [])
 
+        doc.write_text("# Feature (Planned)\n\n## Sources\n[unused]: missing.md")
+        self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} must end with Sources"])
         doc.write_text("# Feature\n\n- Detail\n  ## Sources\n  [Guide](../../AGENTS.md)")
         self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [f"{doc} must end with Sources"])
 
@@ -565,9 +567,30 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(list(brain.links("guide.md", text)), [(text.count("\n") + 1, "missing.md")])
         text = "Use <!-- to start a comment.\n\n[link](missing.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(3, "missing.md")])
+        text = "1. first <!--\n2. [link](missing.md) -->"
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "missing.md")])
         for prefix in ("", "2. ", "23) "):
             text = f"Text <!-- hidden\n{prefix}[link](ignored.md) --> [link](real.md)"
             self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
+
+    def test_soft_break_in_reference_labels(self):
+        for link in ("[model\ncatalog][]", "[doc][model\ncatalog]", "[model catalog]"):
+            text = "[model\ncatalog]: missing.md\n\n" + link
+            self.assertEqual(list(brain.links("guide.md", text)), [(4, "missing.md")])
+
+    def test_step_ids_are_optional_but_distinct_ids_do_not_match(self):
+        import security
+        before, after = Path("before"), Path("after")
+        step = "  - name: Run\n    run: bad\n"
+        named = step.replace("    run:", "    id: stable\n    run:")
+        before.write_text("steps:\n" + step)
+        after.write_text("steps:\n" + named)
+        self.assertEqual(security.matching_lines(before, after)[3], 4)
+        self.assertEqual(security.matching_lines(after, before)[4], 3)
+        before.write_text("steps:\n" + named.replace("stable", "other"))
+        self.assertNotIn(4, security.matching_lines(before, after))
+        before.write_text("steps:\n" + step * 2)
+        self.assertNotIn(4, security.matching_lines(after, before))
 
     def test_octopus_reports_only_new_resolution_lines(self):
         import security
@@ -579,19 +602,25 @@ class BaselineTests(unittest.TestCase):
             self.git("add", branch)
             if branch == "base":
                 Path("surrounded").write_text("before\ninherited\nafter\n")
-                self.git("add", "surrounded")
+                Path("old name").write_text("identical inherited line\n" * 5)
+                self.git("add", "surrounded", "old name")
             self.git("commit", "-m", branch)
         self.git("switch", "main")
         self.git("commit", "--allow-empty", "-m", "branch")
         self.git("merge", "--no-ff", "--no-commit", "base", "side")
         Path("base").write_text("inherited\nresolution\n")
         Path("surrounded").write_text("new before\ninherited\nnew after\n")
+        self.git("mv", "old name", "new name")
+        with Path("new name").open("a") as out:
+            out.write("new line\n")
         Path("side").chmod(0o755)
         self.git("commit", "-am", "merge")
         item = {"Commit": self.git("rev-parse", "HEAD"), "File": "base", "StartLine": 1}
         self.assertFalse(security.introduced_by_merge(item))
         self.assertTrue(security.introduced_by_merge(dict(item, StartLine=2)))
         self.assertFalse(security.introduced_by_merge(dict(item, File="side")))
+        self.assertFalse(security.introduced_by_merge(dict(item, File="new name")))
+        self.assertTrue(security.introduced_by_merge(dict(item, File="new name", StartLine=6)))
         self.git("config", "diff.interHunkContext", "1")
         self.assertFalse(security.introduced_by_merge(dict(item, File="surrounded", StartLine=2)))
         self.assertTrue(security.introduced_by_merge(dict(item, File="surrounded", StartLine=3)))

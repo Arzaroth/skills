@@ -83,9 +83,7 @@ def rename_candidates(lines, other, matched, mode):
             if len(names) > 1:
                 break
             name = (parents[:index], names[0]) if names else None
-            if name and names_there[name]:
-                if names_here[name] != 1 or names_there[name] != 1:
-                    break
+            if name and names_here[name] == names_there[name] == 1:
                 fields = (names[0],)
             else:
                 fields = tuple(field for field in step if field not in names)

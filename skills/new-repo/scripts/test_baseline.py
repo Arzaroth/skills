@@ -1352,7 +1352,7 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         before.write_text("steps:\n" + step)
         after.write_text(before.read_text().replace("minutes: 2", "minutes: 3"))
         self.assertEqual(security.matching_lines(before, after)[4], 4)
-        before.write_text("steps:\n" + step + step.replace("bad", "good"))
+        before.write_text("steps:\n" + step + step)
         after.write_text(before.read_text().replace("minutes: 2", "minutes: 3"))
         self.assertNotIn(4, security.matching_lines(before, after))
 

@@ -105,7 +105,10 @@ def id_candidates(path):
 
 
 def step_id(parents):
-    return next((field for _, field in parents if isinstance(field, bytes) and field.startswith(b"id:")), None)
+    for (_, parent), (_, field) in zip(parents, parents[1:]):
+        if parent == b"steps:" and isinstance(field, bytes) and field.startswith(b"id:"):
+            return field
+    return None
 
 
 def matching_lines(before, after):

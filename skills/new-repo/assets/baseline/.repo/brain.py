@@ -44,7 +44,7 @@ def destinations(line, descriptions=None, definitions=None):
             if image and descriptions is not None and definitions:
                 ref = REFERENCE.match(line, match.end())
                 if ref and label(ref[1]) in definitions:
-                    descriptions.append((opening, match.start()))
+                    descriptions.append((opening, ref.end()))
             continue
         start = match.end()
         if line[start:start + 1] == "<":
@@ -134,6 +134,10 @@ def prose(text):
             else:
                 fence = None
         prefix = re.match(r"(?: {0,3}>[ \t]?)*", line)[0]
+        if comment and indents[-1] and line.strip():
+            part = line[len(prefix):] if quote_depth else line
+            if part.strip() and len(part.expandtabs(4)) - len(part.expandtabs(4).lstrip()) < indents[-1]:
+                comment = False
         if comment and prefix.count(">") < quote_depth:
             comment = False
         if comment:
@@ -243,11 +247,12 @@ def blocks(text):
         yield start, "\n".join(block)
 
 
+LABEL_CHAR = r"(?:\\[^\n]|[^\\\[\]])"
 DEFINITION = re.compile(
-    r"""^ {0,3}\[([^\[\]]+)\]:[ \t]*(?:\n[ \t]*)?(?:<([^<>\n]+)>|([^\s<>]+))"""
+    r"^ {0,3}\[(" + LABEL_CHAR + r"""+)\]:[ \t]*(?:\n[ \t]*)?(?:<([^<>\n]+)>|([^\s<>]+))"""
     r"""(?:(?:[ \t]+|[ \t]*\n[ \t]*)(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$""", re.M,
 )
-REFERENCE = re.compile(r"(?<!\\)\[([^\[\]]+)\](?:\[([^\[\]]*)\]|(?![(\[]))")
+REFERENCE = re.compile(r"(?<!\\)\[(" + LABEL_CHAR + r"+)\](?:\[(" + LABEL_CHAR + r"*)\]|(?![(\[]))")
 
 
 def label(text):

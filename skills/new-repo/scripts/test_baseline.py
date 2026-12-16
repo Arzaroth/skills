@@ -752,3 +752,24 @@ class BaselineTests(unittest.TestCase):
                              ("(`[x](example.md`) [real](missing.md)", 1),
                              ("](example.md) [real](missing.md)", 1)):
             self.assertEqual(list(brain.links("guide.md", text)), [(number, "missing.md")])
+
+    def test_quote_markers_in_fences_and_comment_examples_in_lists(self):
+        for text in ("~~~\n> [example](ignored.md)\n~~~", "- Show `<!--\n  here`", "1. Show `<!--\n   here`"):
+            doc = text + "\n\n## Sources\n\n[doc](real.md)"
+            self.assertEqual(list(brain.links("guide.md", doc)), [(len(doc.splitlines()), "real.md")])
+
+    def test_gate_stops_before_mise_on_unstaged_and_staged_changes(self):
+        self.git("init", "-q")
+        Path("mise").write_text("#!/bin/sh\necho invoked\nexit 1\n")
+        Path("mise").chmod(0o755)
+        self.git("add", ".")
+        self.git("commit", "-m", "base")
+        Path(".repo/scan").write_text("changed")
+        env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", BASE_REF="HEAD")
+        for staged in (False, True):
+            if staged:
+                self.git("add", ".repo/scan")
+            result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Commit changes", result.stderr)
+            self.assertFalse(result.stdout)

@@ -745,3 +745,10 @@ class BaselineTests(unittest.TestCase):
         branch = {"+fixture-" + name for name in ("normal", "side", "left", "right", "resolution", "octopus")}
         self.assertEqual(markers(base), branch)
         self.assertEqual(markers(None), branch | {"+fixture-base"})
+
+    def test_code_and_container_boundaries(self):
+        for text, number in (("> ~~~\n> <!--\n> ~~~\n\n[real](missing.md)", 5),
+                             ("- outer\n  10. inner\n\n    [real](missing.md)", 4),
+                             ("(`[x](example.md`) [real](missing.md)", 1),
+                             ("](example.md) [real](missing.md)", 1)):
+            self.assertEqual(list(brain.links("guide.md", text)), [(number, "missing.md")])

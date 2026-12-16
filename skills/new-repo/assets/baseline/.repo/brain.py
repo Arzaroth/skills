@@ -221,7 +221,8 @@ def prose(text):
         in_paragraph = paragraph and not outdent
         underline = in_paragraph and SETEXT.fullmatch(content)
         while not comment and not underline and not THEMATIC.fullmatch(content):
-            item = re.match(r" {0,3}(?:[-+*]|[0-9]+[.)])( +|$)", content)
+            number_pattern = r"0{0,8}1" if in_paragraph else r"[0-9]{1,9}"
+            item = re.match(r" {0,3}(?:[-+*]|" + number_pattern + r"[.)])( +|$)", content)
             if not item or (in_paragraph and not content[item.end():]):
                 break
             in_paragraph = False
@@ -255,6 +256,7 @@ def prose(text):
                 raw_block = re.compile(outer + "(?:" + " " * indents[-1] + nested + ")")
             paragraph = False
             continue
+        depth = quote_depth + (quote[0].count(">") if quote else 0)
         visible = []
         cursor = 0
         while cursor < len(line):
@@ -276,7 +278,7 @@ def prose(text):
                 cursor = start + 4
                 block_comment = line.find("<!--") == start and bool(re.match(r" {0,3}<!--", content))
                 comment = not escaped and (
-                    block_comment or inline_comment_closes(lines, number, cursor + len(prefix), quote_depth, indents[-1])
+                    block_comment or inline_comment_closes(lines, number, cursor + len(prefix), depth, indents[-1])
                 )
                 visible.append(segment + (" " if comment else "<!--"))
         line = "".join(visible)

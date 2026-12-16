@@ -1831,3 +1831,55 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
             result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.splitlines()[-2:], [f".repo/brain.py --base {base}", f".repo/scan --base {base}"])
+
+    def test_lazy_quotes_preserve_link_text_until_a_new_block(self):
+        for text in ("> [read\nmore](missing.md)", "> > [read\n> more](missing.md)"):
+            self.assertEqual(list(brain.links("guide.md", text)), [(2, "missing.md")])
+        for prefix in ("\n", "## ", "- ", "> > "):
+            self.assertFalse(list(brain.links("guide.md", "> [read\n" + prefix + "more](missing.md)")))
+
+    def test_git_document_inventory_and_page_explanations(self):
+        self.git("init", "-q")
+        self.git("config", "core.filemode", "true")
+        Path("AGENTS.md").touch()
+        Path("src").mkdir()
+        Path("src/lib.rs").touch()
+        Path("brain").mkdir()
+        Path("brain/BRAIN.md").write_text("[A](a.md) [B](b.md)")
+        for name in ("a", "b"):
+            Path(f"brain/{name}.md").write_text("# Page\n\n## Sources\n[impl](../src/lib.rs)")
+        Path("brain/impact.json").write_text('{"brain/a.md":["src/*"], "brain/b.md":["src/*"]}')
+        self.git("add", ".")
+        self.git("commit", "-m", "root")
+        base = self.git("rev-parse", "HEAD")
+
+        def validate():
+            return subprocess.run([sys.executable, ".repo/brain.py", "--base", base], capture_output=True, text=True)
+
+        Path("src/lib.rs").write_text("v2")
+        Path("brain/b.md").chmod(0o755)
+        self.git("commit", "-am", "second", "-m", "Brain-unchanged: brain/a.md | internal")
+        result = validate()
+        self.assertIn("affects brain/b.md", result.stderr)
+        self.assertNotIn("affects brain/a.md", result.stderr)
+        self.git("commit", "--allow-empty", "-m", "explain", "-m", "Brain-unchanged: brain/b.md | internal")
+        result = validate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        Path("src/lib.rs").write_text("v3")
+        self.git("commit", "-am", "third")
+        result = validate()
+        for name in ("a", "b"):
+            self.assertIn(f"affects brain/{name}.md", result.stderr)
+
+    def test_dangling_unlinked_page_fails_inventory(self):
+        self.git("init", "-q")
+        Path("AGENTS.md").touch()
+        Path("brain").mkdir()
+        Path("brain/BRAIN.md").write_text("Index")
+        Path("brain/impact.json").write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
+        Path("brain/orphan.md").symlink_to("missing.md")
+        self.git("add", ".")
+        self.git("commit", "-m", "root")
+        result = subprocess.run([sys.executable, ".repo/brain.py"], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("brain/orphan.md", result.stderr)

@@ -1637,3 +1637,19 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertEqual(before, after)
         target.write_text(target.read_text().replace("build:", "other:"))
         self.assertFalse(list(security.lint_findings(self.root, [diagnostic], current)))
+
+    def test_map_alias_cannot_depend_on_an_empty_directory(self):
+        self.git("init", "-q")
+        Path("AGENTS.md").touch()
+        Path("brain/scratch").mkdir(parents=True)
+        Path("brain/BRAIN.md").touch()
+        Path("brain/map.json").write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
+        Path("brain/impact.json").symlink_to("scratch/../map.json")
+        self.git("add", ".")
+        command = [sys.executable, ".repo/brain.py"]
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("brain/impact.json: unavailable in a clean checkout", result.stderr)
+        Path("brain/scratch/keep").touch()
+        self.git("add", "brain/scratch/keep")
+        subprocess.run(command, check=True)

@@ -1382,3 +1382,46 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertEqual(list(brain.links("guide.md", text)), [(2, "visible.md")])
         text = "> 100. > a <!-- b\n>      > [x](ignored.md) --> [y](visible.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(2, "visible.md")])
+
+    def test_missing_component_before_dotdot_is_not_a_source(self):
+        Path("AGENTS.md").touch()
+        Path("alias").symlink_to("missing/../AGENTS.md")
+        for path in ("missing/../AGENTS.md", "alias"):
+            text = f"[bad]({path})"
+            self.assertEqual(list(brain.links("guide.md", text, checkout={"AGENTS.md", "alias"})),
+                             [(1, f"invalid local target {path}")])
+
+    def test_link_to_tracked_markdown_alias_reaches_both_paths(self):
+        Path("AGENTS.md").touch()
+        Path("brain").mkdir()
+        Path("brain/topic.md").touch()
+        Path("brain/alias.md").symlink_to("topic.md")
+        Path("brain/BRAIN.md").write_text("[topic](alias.md)")
+        files = {"AGENTS.md", "brain/BRAIN.md", "brain/topic.md", "brain/alias.md"}
+        self.assertEqual(brain.validate(files, {"brain/topic.md": ["AGENTS.md"]}), [])
+
+    def test_html_container_links_require_a_blank_line(self):
+        for tag in ("div", "DETAILS", "table"):
+            text = f"<{tag}>\n[hidden](a.md)\n</{tag}>\n[hidden](b.md)\n\n[visible](c.md)"
+            self.assertEqual(list(brain.links("doc.md", text)), [(6, "c.md")])
+
+    def test_setext_underlines_follow_paragraph_context(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        mapping = {str(doc): ["AGENTS.md"]}
+        doc.write_text("# Feature\n\n## Sources\n- [code](../../AGENTS.md)\nmore details\n---")
+        self.assertEqual(brain.validate(files, mapping), [])
+        doc.write_text("# Feature\n\n## Sources\n\nNotes\n    continued\n---\n[src](../../AGENTS.md)")
+        self.assertEqual(brain.validate(files, mapping), [f"{doc} must end with Sources"])
+
+    def test_explicit_step_id_can_move_to_the_first_field(self):
+        import security
+        before, after = Path("before"), Path("after")
+        before.write_text("steps:\n  - uses: bad\n    id: build\n")
+        after.write_text("steps:\n  - id: build\n    uses: bad\n")
+        self.assertEqual(security.matching_lines(before, after)[2], 3)
+        after.write_text("steps:\n  - id: other\n    uses: bad\n")
+        self.assertNotIn(2, security.matching_lines(before, after))

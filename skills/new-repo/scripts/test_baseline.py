@@ -1770,3 +1770,59 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertNotIn(4, security.matching_lines(before, after))
         after.write_text("steps:\n  - run: |\n      A\n      extra\n      B\n      A\n")
         self.assertEqual(security.matching_lines(before, after)[4], 5)
+
+    def test_literal_comment_openers_in_tag_attributes(self):
+        for attr in ('title="<!--"', "title='<!-- example'"):
+            text = f"<span {attr}>[bad](missing.md)</span> <!-- [hidden](ignored.md) -->"
+            self.assertEqual(list(brain.links("guide.md", text)), [(1, "missing.md")])
+
+    def test_dot_suffix_requires_a_directory_after_decoding(self):
+        Path("existing-file.md").touch()
+        Path("folder").mkdir()
+        for suffix in ("/.", "/%2E", "%2F.", "/./.", "/"):
+            errors = []
+            text = f"[bad](existing-file.md{suffix}) [ok](folder{suffix})"
+            self.assertEqual(list(brain.links("guide.md", text, errors=errors)), [(1, "folder")])
+            self.assertEqual(errors, ["guide.md:1 not a directory existing-file.md"])
+
+    def test_step_id_and_timeout_can_change_together(self):
+        import security
+        before, after = Path("ci.yml"), Path("new/ci.yml")
+        after.parent.mkdir()
+        original = "  - run: bad\n"
+        edited = "  - id: build\n    timeout-minutes: 10\n    run: bad\n"
+        before.write_text("steps:\n" + original)
+        after.write_text("steps:\n" + edited)
+        diagnostic = dict(filepath="ci.yml", line=2, column=10, kind="syntax", message="bad")
+        self.assertEqual(list(security.lint_findings(self.root, [diagnostic], after.parent)),
+                         [("ci.yml:4:10", "actionlint/syntax", "bad")])
+        self.assertEqual(security.matching_lines(after, before)[4], 2)
+        before.write_text("steps:\n" + original * 2)
+        self.assertNotIn(4, security.matching_lines(after, before))
+        before.write_text("steps:\n  - id: another\n    run: bad\n")
+        self.assertNotIn(3, security.matching_lines(before, after))
+        before.write_text("steps:\n  - run: bad\n    shell: bash\n")
+        self.assertNotIn(2, security.matching_lines(before, after))
+
+    def test_gate_compares_diverged_default_and_explicit_targets(self):
+        self.git("init", "-q")
+        self.git("commit", "--allow-empty", "-m", "root")
+        base = self.git("rev-parse", "HEAD")
+        upstream = self.git("commit-tree", "HEAD^{tree}", "-p", base, "-m", "upstream")
+        self.git("update-ref", "refs/remotes/origin/master", upstream)
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
+        for stub in ("mise", ".repo/test", ".repo/scan"):
+            Path(stub).write_text('#!/bin/sh\necho "$0" "$@"\n')
+            Path(stub).chmod(0o755)
+        Path(".repo/brain.py").write_text("import sys\nprint(*sys.argv)")
+        self.git("add", ".")
+        self.git("commit", "-m", "topic")
+        env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}")
+        env.pop("BASE_REF", None)
+        for override in (False, True):
+            if override:
+                self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/other")
+                env["BASE_REF"] = "origin/master"
+            result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.splitlines()[-2:], [f".repo/brain.py --base {base}", f".repo/scan --base {base}"])

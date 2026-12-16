@@ -269,7 +269,10 @@ def introduced_by_merge(item):
     start = item["StartLine"]
     end = item.get("EndLine", start)
     path = item["File"]
-    if "!" in path or not git("ls-tree", "-z", commit, "--", ":(literal)" + path):
+    if not git("ls-tree", "-z", commit, "--", ":(literal)" + path):
+        return True
+    if any(git("ls-tree", "-z", commit, "--", ":(literal)" + path[:m.start()])
+           for m in re.finditer("!", path) if m.start()):
         return True
     for parent in parents[1:]:
         renames = git("diff", "--find-renames", "--name-status", "--diff-filter=R", "-z", parent, commit).split("\0")

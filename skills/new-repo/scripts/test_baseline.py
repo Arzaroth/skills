@@ -475,3 +475,51 @@ class BaselineTests(unittest.TestCase):
         self.git("-C", "shallow", "fetch", "--unshallow")
         output = subprocess.check_output(command + ["--audit"], cwd="shallow", text=True)
         self.assertIn("Review brain/a.md", output)
+
+    def test_root_relative_links_are_scoped_to_the_checkout(self):
+        text = "[root](/brain/BRAIN.md) [about](/guide%20book.md#read) [web](//example.org/page)"
+        self.assertEqual(list(brain.links("brain/doc.md", text)), [(1, "brain/BRAIN.md"), (1, "guide book.md")])
+        self.assertIn("invalid local target", list(brain.links("doc.md", "[bad](/../private.md)"))[0][1])
+
+    def test_comments_cannot_supply_sources_or_reachability(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        index = Path("brain/BRAIN.md")
+        index.write_text("<!-- [Feature](features/example.md) -->")
+        doc = Path("brain/features/example.md")
+        doc.write_text("# Feature\n\n## Sources\n\n<!--\n[code]: ../../AGENTS.md\n[Guide](../../AGENTS.md)\n-->\n[code]")
+        files = {"AGENTS.md", str(index), str(doc)}
+        errors = brain.validate(files, {str(doc): ["AGENTS.md"]})
+        self.assertIn(f"{doc} needs a source link", errors)
+        self.assertIn(f"Unreachable from brain/BRAIN.md: {doc}", errors)
+
+    def test_links_after_comments_keep_their_lines(self):
+        text = "Before <!-- [ignored](x) --> [one](a)\n<!--\n[ignore](z)\n--> [two](b)\n`<!--` [three](c)"
+        self.assertEqual(list(brain.links("doc.md", text)), [(1, "a"), (4, "b"), (5, "c")])
+
+    def test_indented_examples_and_literal_brackets_are_not_links(self):
+        text = "## Sources\n\n    [example](hidden.md)\n\n\\[text](example.md)\n\n- A list\n    [nested](actual.md)"
+        self.assertEqual(list(brain.links("doc.md", text)), [(8, "actual.md")])
+
+    def test_renaming_a_step_keeps_its_existing_actionlint_finding(self):
+        import security
+        before, after = Path("before"), Path("after")
+        before.write_text("steps:\n  - name: Build\n    run: bad\n  - name: Deploy\n    run: good\n")
+        after.write_text(before.read_text().replace("Build", "Compile"))
+        self.assertEqual(security.matching_lines(before, after)[3], 3)
+        after.write_text("steps:\n  - name: Compile\n    run: good\n  - name: Deploy\n    run: bad\n")
+        self.assertNotIn(3, security.matching_lines(before, after))
+        after.write_text("# preface\n" + before.read_text().replace("Build", "Compile"))
+        self.assertEqual(security.matching_lines(before, after)[3], 4)
+        after.write_text("steps:\n  - name: Deploy\n    run: bad\n  - name: Build\n    run: good\n")
+        self.assertNotIn(3, security.matching_lines(before, after))
+        after.write_text("steps:\n  - name: One\n    run: bad\n  - name: Two\n    run: bad\n")
+        self.assertNotIn(3, security.matching_lines(before, after))
+
+    def test_literal_comment_in_code_spanning_a_soft_break(self):
+        text = "Use `<!--\nexample` here.\n\n[doc](missing.md)"
+        self.assertEqual(list(brain.links("doc.md", text)), [(4, "missing.md")])
+
+    def test_only_leading_tabs_change_indentation(self):
+        text = "  abc\t[doc](real.md)\n\n\t[example](hidden.md)"
+        self.assertEqual(list(brain.links("doc.md", text)), [(1, "real.md")])

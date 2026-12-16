@@ -629,6 +629,13 @@ class BaselineTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
 
+    def test_empty_list_markers_cannot_interrupt_a_paragraph(self):
+        for marker in ("+", "* ", "1."):
+            text = f"[A\n{marker}\nB](missing.md)"
+            self.assertEqual(list(brain.links("guide.md", text)), [(3, "missing.md")])
+        text = "- first\n-\n    [doc](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(3, "real.md")])
+
     def test_renaming_a_step_keeps_its_existing_actionlint_finding(self):
         import security
         before, after = Path("before"), Path("after")

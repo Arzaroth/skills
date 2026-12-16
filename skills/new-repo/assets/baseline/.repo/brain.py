@@ -152,16 +152,15 @@ def protect_comment_examples(text):
     return "".join(result)
 
 
-def inline_comment_closes(lines, number, cursor, depth, indent, nested):
+def inline_comment_closes(lines, number, cursor, depth, indent, nested, heading):
     if "-->" in lines[number - 1][cursor:]:
         return True
-    outer = re.compile(r"(?: {0,3}>(?: |(?! ))){" + str(depth) + "}")
+    if heading:
+        return False
+    outer = re.compile(r"(?: {0,3}>(?: |(?! ))){0," + str(depth) + "}")
     for index in range(number, len(lines)):
         line = lines[index].expandtabs(4)
-        container = outer.match(line)
-        if not container and re.match(r" {0,3}>", line):
-            break
-        body = line[container.end():] if container else line
+        body = line[outer.match(line).end():]
         if indent and not body.startswith(" " * indent):
             if re.match(r" *(?:>|[0-9]{1,9}[.)](?:\s|$))", body):
                 break
@@ -296,6 +295,7 @@ def prose(text, setext=None):
                 raw_block = (re.compile(outer + "(?:" + " " * indents[-1] + nested + ")"), RAW_END if raw else None)
             paragraph = False
             continue
+        heading = re.match(r" {0,3}#{1,6}(?:\s|$)", content)
         nested_quotes = quote[0].count(">") if quote else 0
         visible = []
         cursor = 0
@@ -319,7 +319,7 @@ def prose(text, setext=None):
                 block_comment = line.find("<!--") == start and bool(re.match(r" {0,3}<!--", content))
                 comment = not escaped and (
                     block_comment or inline_comment_closes(
-                        lines, number, cursor + len(prefix), quote_depth, indents[-1], nested_quotes
+                        lines, number, cursor + len(prefix), quote_depth, indents[-1], nested_quotes, heading
                     )
                 )
                 visible.append(segment + (" " if comment else "<!--"))
@@ -328,7 +328,7 @@ def prose(text, setext=None):
             setext.add(number)
         list_paragraph = bool(indents[-1]) or (paragraph and list_paragraph)
         paragraph = bool(line.strip()) and not (
-            re.match(r" {0,3}#{1,6}(?:\s|$)", content) or underline or THEMATIC.fullmatch(content)
+            heading or underline or THEMATIC.fullmatch(content)
         )
         item = indents[-1] > prior_indent
         if indents[-1]:

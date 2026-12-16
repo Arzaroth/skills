@@ -388,3 +388,28 @@ class BaselineTests(unittest.TestCase):
         for boundary in ("---", "***", "===", "_ _ _"):
             links = brain.links("doc.md", f"intro `\n{boundary}\n[bad](missing.md) `")
             self.assertEqual(list(links), [(3, "missing.md")])
+
+    def test_reference_links_connect_pages_and_cite_sources(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        index = Path("brain/BRAIN.md")
+        index.write_text("[New page][New  page]\n\n[new page]: features/new.md")
+        doc = Path("brain/features/new.md")
+        doc.write_text('# Feature\n\n[code]: <../../AGENTS.md> "guide"\n\n## Sources\n\n[Guide][code]')
+        files = {"AGENTS.md", str(index), str(doc)}
+        mapping = {str(doc): ["AGENTS.md"]}
+        self.assertEqual(brain.validate(files, mapping), [])
+        doc.write_text("# Feature\n\n[Guide][code]\n\n## Sources\n\n[code]: ../../AGENTS.md")
+        self.assertEqual(brain.validate(files, mapping), [f"{doc} needs a source link"])
+        index.write_text("[New page][new]\n\n[new]: missing.md")
+        errors = brain.validate(files, mapping)
+        self.assertIn("brain/BRAIN.md:1 missing brain/missing.md", errors)
+        self.assertIn(f"Unreachable from brain/BRAIN.md: {doc}", errors)
+
+    def test_inline_triple_backticks_do_not_start_a_fence(self):
+        text = "```example```\n[see](here.md)\n\n```md\n[ref]: hidden.md\n```\n[page][ref]\n\n[ref]: visible.md"
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "here.md"), (7, "visible.md")])
+
+    def test_collapsed_shortcut_and_external_references(self):
+        text = "[one][]\n[two]\n[web][ext]\n\n[one]: a.md\n[two]: b.md\n[ext]: https://example.org"
+        self.assertEqual(list(brain.links("guide.md", text)), [(1, "a.md"), (2, "b.md")])

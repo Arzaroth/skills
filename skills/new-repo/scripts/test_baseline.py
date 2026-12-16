@@ -548,3 +548,44 @@ class BaselineTests(unittest.TestCase):
         for heading in ("  ## Sources ##", "## Sources   ", "##\tSources"):
             doc.write_text(f"# Feature\n\n{heading}\n[Guide](../../AGENTS.md)")
             self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [])
+
+    def test_octopus_reports_only_new_resolution_lines(self):
+        import security
+        self.git("init", "-q", "-b", "main")
+        self.git("commit", "--allow-empty", "-m", "root")
+        for branch in ("base", "side"):
+            self.git("switch", "-c", branch, "main")
+            Path(branch).write_text("inherited\n")
+            self.git("add", branch)
+            self.git("commit", "-m", branch)
+        self.git("switch", "main")
+        self.git("commit", "--allow-empty", "-m", "branch")
+        self.git("merge", "--no-ff", "--no-commit", "base", "side")
+        Path("base").write_text("inherited\nresolution\n")
+        self.git("commit", "-am", "merge")
+        item = {"Commit": self.git("rev-parse", "HEAD"), "File": "base", "StartLine": 1}
+        self.assertFalse(security.introduced_by_merge(item))
+        self.assertTrue(security.introduced_by_merge(dict(item, StartLine=2)))
+
+    def test_trivy_compares_installed_versions(self):
+        import security
+        import json
+        from unittest.mock import patch
+        def report(version):
+            finding = {"VulnerabilityID": "CVE-fixture", "PkgName": "demo", "InstalledVersion": version}
+            return json.dumps({"Results": [{"Target": "Cargo.lock", "Vulnerabilities": [finding]}]})
+        tree = Path("tree")
+        tree.mkdir()
+        with patch.object(subprocess, "check_output", side_effect=[report("1"), report("2")]):
+            self.assertNotEqual(list(security.findings(tree)), list(security.findings(tree)))
+
+    def test_zizmor_matches_a_renamed_step_against_the_current_tree(self):
+        import security
+        current = Path("current")
+        current.mkdir()
+        path = Path("workflow.yml")
+        path.write_text("steps:\n  - name: Build\n    run: bad\n")
+        (current / path).write_text(path.read_text().replace("Build", "Compile"))
+        loc = {"symbolic": {"route": {"route": [{"Key": "steps"}, {"Index": 0}]}},
+               "concrete": {"location": {"start_point": {"row": 2}}, "feature": "run: bad"}}
+        self.assertEqual(security.zizmor_key(self.root, path, loc, current), security.zizmor_key(current, path, loc))

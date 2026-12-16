@@ -116,7 +116,7 @@ class BaselineTests(unittest.TestCase):
     def test_audit_includes_deletions(self):
         from unittest.mock import patch
         output = io.StringIO()
-        with patch.object(brain, "git", side_effect=["12345678", "\0/commit/abc123\0\nsrc/deleted.rs\0"]), contextlib.redirect_stdout(output):
+        with patch.object(brain, "git", side_effect=["12345678", "src/deleted.rs\0", "\0/commit/abc123\0\nsrc/deleted.rs\0"]), contextlib.redirect_stdout(output):
             brain.audit({"brain/doc.md": ["src/*.rs"]})
         self.assertIn("abc123", output.getvalue())
 
@@ -1127,6 +1127,6 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         from unittest.mock import patch
         log = "\0/commit/abc123\0\n\nModels.js\0"
         output = io.StringIO()
-        with patch.object(brain, "git", side_effect=["12345678", log]), contextlib.redirect_stdout(output):
+        with patch.object(brain, "git", side_effect=["12345678", "Models.js\0", log]), contextlib.redirect_stdout(output):
             brain.audit({"brain/doc.md": ["Models.js"]})
         self.assertEqual(output.getvalue(), "")

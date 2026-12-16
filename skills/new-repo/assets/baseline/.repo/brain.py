@@ -438,11 +438,15 @@ def audit(mapping):
         commit = git("log", "-1", "--format=%H", "--", doc).strip()
         if not commit:
             continue
+        changed = git("diff", "--no-renames", "--name-only", "-z", commit, "HEAD").split("\0")
+        relevant = {p for p in changed if p and any(fnmatch.fnmatchcase(p, pat) for pat in patterns)}
+        if not relevant:
+            continue
         changes = []
-        log = git("log", "--format=%x00/commit/%h", "--diff-merges=first-parent", "--no-renames", "--name-only", "-z", f"{commit}..HEAD")
+        log = git("log", "--format=%x00/commit/%h", "--diff-merges=separate", "--no-renames", "--name-only", "-z", f"{commit}..HEAD")
         for entry in log.split("\0/commit/")[1:]:
             sha, _, paths = entry.partition("\0")
-            if any(fnmatch.fnmatchcase(p, pat) for p in paths.removeprefix("\n").split("\0") for pat in patterns):
+            if sha not in changes and relevant.intersection(paths.removeprefix("\n").split("\0")):
                 changes.append(sha)
                 if len(changes) == 5:
                     break

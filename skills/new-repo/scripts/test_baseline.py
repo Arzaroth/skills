@@ -605,3 +605,9 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(list(brain.links("guide.md", text)), [(1, "target(x).md")])
         text = r"[spec]: <target\(x\)%20two.md>" + "\n\n[spec]"
         self.assertEqual(list(brain.links("guide.md", text)), [(3, "target(x) two.md")])
+
+    def test_code_delimiters_after_pairs_of_backslashes(self):
+        for count in range(5):
+            text = "\\" * count + "`[example](missing.md)`"
+            expected = [(1, "missing.md")] if count % 2 else []
+            self.assertEqual(list(brain.links("guide.md", text)), expected)

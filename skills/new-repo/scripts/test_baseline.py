@@ -1682,6 +1682,16 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
                 text = prefix + separator + "[shown](y.md) -->"
                 self.assertEqual(list(brain.links("doc.md", text)), [(1 + separator.count("\n"), "y.md")])
 
+    def test_quoted_heading_ends_inline_comments(self):
+        for prefix in ("> # Heading", "- > ## Heading", "# Heading"):
+            text = prefix + " <!--\n[shown](missing.md) -->"
+            self.assertEqual(list(brain.links("doc.md", text)), [(2, "missing.md")])
+
+    def test_nested_quote_can_omit_an_inner_marker(self):
+        for prefix in ("", "> ", "> > "):
+            text = "> > text <!--\n" + prefix + "[hidden](x.md) --> [shown](y.md)"
+            self.assertEqual(list(brain.links("doc.md", text)), [(2, "y.md")])
+
     def test_bare_destinations_cannot_escape_spaces(self):
         self.assertEqual(list(brain.links("doc.md", r"[bad](my\ file.md)")), [])
         for dest in ("my%20file.md", "<my file.md>"):

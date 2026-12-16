@@ -179,6 +179,26 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual((root / "job.yml").read_text(), "$Format:%H$")
         self.assertFalse((root / "outside").is_symlink())
 
+    def test_audit_sees_a_merge_restoring_the_second_parent_version(self):
+        self.git("init", "-q", "-b", "main")
+        Path("api.rs").write_text("old")
+        self.git("add", "api.rs")
+        self.git("commit", "-m", "original")
+        self.git("switch", "-c", "side")
+        self.git("commit", "--allow-empty", "-m", "side")
+        self.git("switch", "main")
+        Path("api.rs").write_text("new")
+        Path("doc.md").write_text("new")
+        self.git("add", "api.rs", "doc.md")
+        self.git("commit", "-m", "document the new contract")
+        self.git("merge", "--no-ff", "--no-commit", "side")
+        self.git("restore", "--source=side", "--staged", "--worktree", "api.rs")
+        self.git("commit", "-m", "use second parent contents")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            brain.audit({"doc.md": ["api.rs"]})
+        self.assertIn(self.git("rev-parse", "--short", "HEAD"), output.getvalue())
+
     def test_audit_includes_merge_resolution(self):
         self.git("init", "-q", "-b", "main")
         Path("doc.md").touch()
@@ -792,6 +812,24 @@ class BaselineTests(unittest.TestCase):
                "concrete": {"location": {"start_point": {"row": 2}}, "feature": "run: bad"}}
         self.assertEqual(security.zizmor_key(self.root, path, loc, current), security.zizmor_key(current, path, loc))
 
+    def test_definitions_in_list_continuations_and_nested_quotes(self):
+        for marker in ("10. ", "100. ", "- - "):
+            text = f"{marker}See [Guide][g].\n\n{' ' * len(marker)}[g]: guide.md"
+            self.assertEqual(list(brain.links("doc.md", text)), [(1, "guide.md")])
+        for prefix in ("- > ", "10. > ", "> - > "):
+            text = f"See [spec].\n\n{prefix}[spec]: missing.md"
+            self.assertEqual(list(brain.links("guide.md", text)), [(1, "missing.md")])
+
+    def test_unnamed_step_keys_can_move_but_script_lines_stay_ordered(self):
+        import security
+        before, after = Path("before"), Path("after")
+        before.write_text("steps:\n  - run: echo ok\n    if: bogus\n")
+        after.write_text("steps:\n  - if: bogus\n    run: echo ok\n")
+        self.assertEqual(security.matching_lines(before, after), {1: 1, 2: 3, 3: 2})
+        before.write_text("steps:\n  - run: |\n      first\n      second\n    if: bogus\n")
+        after.write_text("steps:\n  - if: bogus\n    run: |\n      second\n      first\n")
+        self.assertNotIn(5, security.matching_lines(before, after))
+
     def test_quote_boundaries_and_contained_definitions(self):
         text = "Press ` to toggle.\n> See [spec](missing.md) and `code`."
         self.assertEqual(list(brain.links("guide.md", text)), [(2, "missing.md")])
@@ -1042,11 +1080,16 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         from unittest.mock import patch
         Path(".github/actionlint.yaml").write_text("invalid: config")
         Path(".github/workflows/caller.yml").write_text("on: push")
+        for path in (Path(".github/actions/one/action.yml"), Path("tools/two/action.yaml")):
+            path.parent.mkdir(parents=True)
+            path.write_text("name: local")
         def lint(args, *, cwd, stdout):
             self.assertNotEqual(cwd, self.root)
             self.assertTrue((cwd / ".git").is_dir())
             self.assertFalse(list((cwd / ".git").iterdir()))
             self.assertFalse((cwd / ".github/actionlint.yaml").exists())
+            for path in (".github/actions/one/action.yml", "tools/two/action.yaml"):
+                self.assertEqual((cwd / path).read_text(), "name: local")
             for name in ("caller.yml", "baseline.yml"):
                 path = Path(".github/workflows") / name
                 self.assertEqual((cwd / path).read_bytes(), path.read_bytes())

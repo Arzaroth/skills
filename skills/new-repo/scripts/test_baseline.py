@@ -109,9 +109,10 @@ class BaselineTests(unittest.TestCase):
             with self.subTest(value=value):
                 errors = brain.validate({"page.md"}, {"page.md": value})
                 self.assertTrue(any("page.md" in error for error in errors))
-        links = list(brain.links("brain/doc.md", r"[a](v(2).md) [b](a\(b\).md) [c](https://[bad)"))
+        errors = []
+        links = list(brain.links("brain/doc.md", r"[a](v(2).md) [b](a\(b\).md) [c](https://[bad)", errors=errors))
         self.assertEqual(links[:2], [(1, "brain/v(2).md"), (1, "brain/a(b).md")])
-        self.assertIn("invalid URL", links[2][1])
+        self.assertEqual(errors, ["brain/doc.md:1 invalid URL https://[bad"])
 
     def test_audit_includes_deletions(self):
         from unittest.mock import patch
@@ -404,8 +405,10 @@ class BaselineTests(unittest.TestCase):
     def test_alias_read_errors_preserve_the_link_location(self):
         from unittest.mock import patch
         with patch.object(brain, "unchecked_alias", side_effect=OSError):
-            links = brain.links("guide.md", "\n[x](f.md)\n[y](b.md)", checkout={"f.md"})
-            self.assertEqual(list(links), [(2, "invalid local target f.md"), (3, "b.md")])
+            errors = []
+            links = brain.links("guide.md", "\n[x](f.md)\n[y](b.md)", checkout={"f.md"}, errors=errors)
+            self.assertEqual(list(links), [(3, "b.md")])
+            self.assertEqual(errors, ["guide.md:2 invalid local target f.md"])
 
     def test_html_blocks_end_at_closers_and_keep_literal_quotes(self):
         text = "> - <pre>\n>   [literal](example.md)\n>  [real](missing.md)"
@@ -431,9 +434,10 @@ class BaselineTests(unittest.TestCase):
         Path("alias").symlink_to("skills")
         Path("outside").symlink_to("..")
         text = "[guide](alias/guide.md) [bad](outside/guide.md)"
-        targets = list(brain.links("AGENTS.md", text))
-        self.assertEqual(targets[0], (1, "skills/guide.md"))
-        self.assertIn("invalid local target", targets[1][1])
+        errors = []
+        targets = list(brain.links("AGENTS.md", text, errors=errors))
+        self.assertEqual(targets, [(1, "skills/guide.md")])
+        self.assertEqual(errors, ["AGENTS.md:1 invalid local target outside/guide.md"])
         Path("AGENTS.md").write_text("[guide](alias/guide.md)")
         self.assertIn("AGENTS.md:1 missing skills/guide.md",
                       brain.validate({"AGENTS.md"}, {"AGENTS.md": ["AGENTS.md"]}))
@@ -617,7 +621,9 @@ class BaselineTests(unittest.TestCase):
     def test_root_relative_links_are_scoped_to_the_checkout(self):
         text = "[root](/brain/BRAIN.md) [about](/guide%20book.md#read) [web](//example.org/page)"
         self.assertEqual(list(brain.links("brain/doc.md", text)), [(1, "brain/BRAIN.md"), (1, "guide book.md")])
-        self.assertIn("invalid local target", list(brain.links("doc.md", "[bad](/../private.md)"))[0][1])
+        errors = []
+        self.assertEqual(list(brain.links("doc.md", "[bad](/../private.md)", errors=errors)), [])
+        self.assertEqual(errors, ["doc.md:1 invalid local target ../private.md"])
 
     def test_comments_cannot_supply_sources_or_reachability(self):
         Path("AGENTS.md").touch()
@@ -1354,8 +1360,9 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertEqual(list(brain.links("guide.md", text)), [(4, "real.md")])
         Path("manifest.json").touch()
         text = "[file](manifest.json/) [dir](.repo/) [encoded](manifest.json%2F)"
-        bad = (1, "not a directory manifest.json")
-        self.assertEqual(list(brain.links("guide.md", text)), [bad, (1, ".repo"), bad])
+        errors = []
+        self.assertEqual(list(brain.links("guide.md", text, errors=errors)), [(1, ".repo")])
+        self.assertEqual(errors, ["guide.md:1 not a directory manifest.json"] * 2)
 
     def test_audit_keeps_a_newline_at_the_start_of_a_filename(self):
         from unittest.mock import patch
@@ -1388,8 +1395,9 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         Path("alias").symlink_to("missing/../AGENTS.md")
         for path in ("missing/../AGENTS.md", "alias"):
             text = f"[bad]({path})"
-            self.assertEqual(list(brain.links("guide.md", text, checkout={"AGENTS.md", "alias"})),
-                             [(1, f"invalid local target {path}")])
+            errors = []
+            self.assertEqual(list(brain.links("guide.md", text, checkout={"AGENTS.md", "alias"}, errors=errors)), [])
+            self.assertEqual(errors, [f"guide.md:1 invalid local target {path}"])
 
     def test_link_to_tracked_markdown_alias_reaches_both_paths(self):
         Path("AGENTS.md").touch()

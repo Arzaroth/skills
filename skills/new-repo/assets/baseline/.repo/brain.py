@@ -151,7 +151,7 @@ def blocks(text):
 
 DEFINITION = re.compile(
     r"""^ {0,3}\[([^\[\]\n]+)\]:[ \t]*(?:\n[ \t]*)?(?:<([^<>\n]+)>|([^\s<>]+))"""
-    r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$""", re.M,
+    r"""(?:(?:[ \t]+|[ \t]*\n[ \t]*)(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$""", re.M,
 )
 REFERENCE = re.compile(r"(?<!\\)\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\]|(?![(\[]))")
 
@@ -160,18 +160,35 @@ def label(text):
     return " ".join(text.split()).casefold()
 
 
-def link_targets(text):
+def mask_code(body):
+    def mask(match):
+        return "\0" + match[0].encode().hex() + "\n" * match[0].count("\n")
+
+    if "`" not in body:
+        return body
+    protected = list(body)
+    for start, end, _ in destinations(body):
+        protected[start:end] = body[start:end].replace("`", "\0")
+    cursor = 0
+    parts = []
+    for match in CODE_SPAN.finditer("".join(protected)):
+        parts.extend((body[cursor:match.start()], mask(match)))
+        cursor = match.end()
+    return "".join(parts) + body[cursor:]
+
+
+def link_targets(text, definition_lines=None):
     definitions = {}
     sections = []
     for number, body in blocks(text):
-        body = CODE_SPAN.sub(
-            lambda m: "\0" + m[0].encode().hex() + "\n" * m[0].count("\n"), body,
-        )
         offset = 0
         while match := DEFINITION.match(body, offset):
-            definitions.setdefault(label(match[1]), unescape(match[2] or match[3]))
+            definitions.setdefault(label(mask_code(match[1])), unescape(match[2] or match[3]))
             offset = match.end() + 1
-        sections.append((number + body.count("\n", 0, offset), body[offset:]))
+        first = number + body.count("\n", 0, offset)
+        if definition_lines is not None and offset:
+            definition_lines.update(range(number, number + len(body[:offset].splitlines())))
+        sections.append((first, mask_code(body[offset:])))
     for number, body in sections:
         references = []
         cursor = 0
@@ -190,8 +207,8 @@ def link_targets(text):
                     yield number + body.count("\n", 0, match.start()), target
 
 
-def links(path, text):
-    for number, target in link_targets(text):
+def links(path, text, definition_lines=None):
+    for number, target in link_targets(text, definition_lines):
         try:
             url = urlsplit(target)
         except ValueError:
@@ -222,13 +239,14 @@ def validate(files, mapping):
             continue
         text = Path(path).read_text()
         graph[path] = set()
-        targets = list(links(path, text))
+        definition_lines = set()
+        targets = list(links(path, text, definition_lines))
         for number, target in targets:
             if target not in files and target not in dirs:
                 errors.append(f"{path}:{number} missing {target}")
             graph[path].add(target)
         if path.startswith(("brain/architecture/", "brain/features/")) and not path.endswith("/index.md"):
-            visible = dict(prose(text))
+            visible = {n: "    " + line if n in definition_lines else line for n, line in prose(text)}
             body = "\n".join(visible.get(i, "") for i in range(1, len(text.splitlines()) + 1))
             section = re.search(r"^ {0,3}##[ \t]+Sources(?:[ \t]+#+)?[ \t]*$", body, re.M)
             heading = body.count("\n", 0, section.start()) + 1 if section else 0
@@ -261,6 +279,20 @@ def validate(files, mapping):
             elif not fnmatch.filter(files, pattern):
                 errors.append(f"{doc}: no files match {pattern}")
     return errors
+
+
+def current_explanations(base, mapping):
+    entries = iter(git("log", "-z", "--format=%H%x00%b", f"{base}..HEAD").split("\0"))
+    for commit, message in zip(entries, entries):
+        if "Brain-unchanged:" not in message:
+            continue
+        later = git("diff", "--no-renames", "--name-only", "-z", commit, "HEAD").split("\0")
+        for line in message.splitlines():
+            match = re.fullmatch(r"Brain-unchanged: (.+?) \| \S.*", line)
+            if match and match[1] in mapping and not any(
+                fnmatch.fnmatchcase(path, pattern) for path in later if path for pattern in mapping[match[1]]
+            ):
+                yield line
 
 
 def impacted(mapping, changed, messages):
@@ -309,7 +341,6 @@ def main():
     if not errors and args.base:
         base = git("merge-base", args.base, "HEAD").strip()
         changed = set(git("diff", "--no-renames", "--name-only", "-z", base, "HEAD").split("\0"))
-        messages = git("log", "--format=%b", f"{base}..HEAD")
         changed.discard("")
         previous = {}
         if git("ls-tree", "--name-only", base, "--", "brain/impact.json"):
@@ -325,6 +356,7 @@ def main():
             if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
                 raise SystemExit(f"Invalid base contract: {doc}")
             combined[doc] = sorted(set(mapping.get(doc, [])) | set(paths))
+        messages = "\n".join(current_explanations(base, combined))
         errors.extend(impacted(combined, changed, messages))
     if errors:
         raise SystemExit("\n".join(errors))

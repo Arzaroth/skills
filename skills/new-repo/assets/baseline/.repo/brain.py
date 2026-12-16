@@ -363,13 +363,14 @@ def links(path, text, definition_lines=None, images=None):
 
 def planned_title(title):
     body = mask_code(title)
-    parts = []
-    cursor = 0
-    for start, end, _, _ in destinations(body):
-        parts.append(body[cursor:start + 1])
-        cursor = end
-    parts.append(body[cursor:])
-    text = REFERENCE.sub(lambda m: m[1], "".join(parts))
+    descriptions = []
+    spans = list(destinations(body, descriptions))
+    visible = list(body)
+    for start, end in descriptions:
+        visible[start:end] = " " * (end - start)
+    for start, end, _, _ in spans:
+        visible[start + 1:end] = " " * (end - start - 1)
+    text = REFERENCE.sub(lambda m: "" if image_label(body, m.start()) else m[1], "".join(visible))
     return any(token.strip("*_") == "(Planned)" for token in text.split())
 
 

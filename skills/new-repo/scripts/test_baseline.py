@@ -1761,3 +1761,12 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
             self.assertNotIn(3, security.matching_lines(before, after))
             after.write_text("steps:\n" + edited + "    shell: bash\n")
             self.assertNotIn(3, security.matching_lines(before, after))
+
+    def test_repeated_commands_preserve_script_order(self):
+        import security
+        before, after = Path("before"), Path("after")
+        before.write_text("steps:\n  - run: |\n      A\n      B\n      A\n")
+        after.write_text("steps:\n  - run: |\n      A\n      A\n      B\n")
+        self.assertNotIn(4, security.matching_lines(before, after))
+        after.write_text("steps:\n  - run: |\n      A\n      extra\n      B\n      A\n")
+        self.assertEqual(security.matching_lines(before, after)[4], 5)

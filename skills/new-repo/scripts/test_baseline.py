@@ -677,3 +677,71 @@ class BaselineTests(unittest.TestCase):
             text = "\\" * count + "<!-- [real](a.md) <!-- [example](b.md) -->\n[doc](c.md)"
             expected = [(1, "a.md")] if count % 2 else []
             self.assertEqual(list(brain.links("guide.md", text)), expected + [(2, "c.md")])
+
+    def test_reference_titles_can_continue_on_later_lines(self):
+        for title in ('"[example](missing)"', "'first\n[example](missing)'", "(first\nsecond)"):
+            text = f"[source]: lib.rs\n{title}\n\n## Sources\n\n[source]"
+            self.assertEqual(list(brain.links("guide.md", text)), [(len(text.splitlines()), "lib.rs")])
+
+    def test_backticks_in_separate_link_titles_cannot_open_a_code_span(self):
+        text = '[a](ok "`")\n[b](missing "`")\n`example\n[c](hidden)`'
+        self.assertEqual(list(brain.links("guide.md", text)), [(1, "ok"), (2, "missing")])
+
+    def test_reference_definition_before_a_thematic_break_is_not_a_heading(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", "brain/BRAIN.md", str(doc)}
+        doc.write_text("# Feature\n\n## Sources\n\n[src]\n\n[src]: ../../AGENTS.md\n---")
+        self.assertEqual(brain.validate(files, {str(doc): ["AGENTS.md"]}), [])
+
+    def test_adding_a_name_to_an_anonymous_step_preserves_its_finding(self):
+        import security
+        before, after = Path("before"), Path("after")
+        before.write_text("steps:\n  - run: bad\n")
+        after.write_text("steps:\n  - name: label\n    run: bad\n")
+        self.assertEqual(security.matching_lines(before, after)[2], 3)
+        self.assertEqual(security.matching_lines(after, before)[3], 2)
+
+    def test_explanation_expires_when_the_contract_changes_again(self):
+        self.git("init", "-q")
+        Path("api.rs").touch()
+        self.git("add", "api.rs")
+        self.git("commit", "-m", "root")
+        base = self.git("rev-parse", "HEAD")
+        mapping = {"brain/api.md": ["api.rs"]}
+        reason = "Brain-unchanged: brain/api.md | private helper only"
+        Path("api.rs").write_text("private")
+        self.git("commit", "-am", "helper", "-m", reason)
+        self.git("commit", "--allow-empty", "-m", "unrelated")
+        self.assertEqual(list(brain.current_explanations(base, mapping)), [reason])
+        Path("api.rs").write_text("public")
+        self.git("commit", "-am", "new public API")
+        self.assertEqual(list(brain.current_explanations(base, mapping)), [])
+
+    def test_secret_scan_ranges_include_merge_resolutions_and_exclude_base(self):
+        import security
+        self.git("init", "-q", "-b", "main")
+        def add(marker):
+            Path(marker).write_text(f"fixture-{marker}\n")
+            self.git("add", marker)
+            self.git("commit", "-m", marker)
+        add("base")
+        base = self.git("rev-parse", "HEAD")
+        for branch in ("side", "left", "right"):
+            self.git("switch", "-c", branch, base)
+            add(branch)
+        self.git("switch", "main")
+        add("normal")
+        self.git("merge", "--no-ff", "--no-commit", "side")
+        add("resolution")
+        self.git("merge", "--no-ff", "--no-commit", "left", "right")
+        add("octopus")
+        def markers(start):
+            return {line for options in security.leak_history(start)
+                    for line in self.git("log", "-p", *options.split()).splitlines()
+                    if line.startswith("+fixture-")}
+        branch = {"+fixture-" + name for name in ("normal", "side", "left", "right", "resolution", "octopus")}
+        self.assertEqual(markers(base), branch)
+        self.assertEqual(markers(None), branch | {"+fixture-base"})

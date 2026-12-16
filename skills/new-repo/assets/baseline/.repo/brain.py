@@ -110,6 +110,8 @@ def inline_comment_closes(lines, number, cursor, depth, indent):
         body = line[len(prefix):]
         if indent and len(body) - len(body.lstrip()) < indent and re.match(r" *[0-9]{1,9}[.)](?:\s|$)", body):
             break
+        if re.fullmatch(r" {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|=+|-+)[ \t]*", body):
+            break
         if prefix.count(">") != depth or not body.strip() or re.match(
             r" {0,3}(?:#{1,6}(?:\s|$)|`{3,}|~{3,}|<!--|(?:[-*+]|0{0,8}1[.)])\s+\S)", body
         ):

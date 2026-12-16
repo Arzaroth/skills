@@ -213,6 +213,8 @@ class BaselineTests(unittest.TestCase):
             Path(stub).write_text('#!/bin/sh\necho "$@"\n')
             Path(stub).chmod(0o755)
         Path(".repo/brain.py").write_text("import sys\nprint(*sys.argv[1:])")
+        self.git("add", ".")
+        self.git("commit", "-m", "stubs")
         for ref in ("", unrelated, base):
             env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", BASE_REF=ref)
             result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)

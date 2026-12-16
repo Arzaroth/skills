@@ -93,7 +93,7 @@ def inline_comment_closes(lines, number, cursor, depth):
         prefix = re.match(r"(?: {0,3}>[ \t]?)*", line)[0]
         body = line[len(prefix):]
         if prefix.count(">") != depth or not body.strip() or re.match(
-            r" {0,3}(?:#{1,6}(?:\s|$)|`{3,}|~{3,}|<!--|(?:[-*+]|\d+[.)])\s)", body
+            r" {0,3}(?:#{1,6}(?:\s|$)|`{3,}|~{3,}|<!--|(?:[-*+]|0{0,8}1[.)])\s+\S)", body
         ):
             break
         if "-->" in body:

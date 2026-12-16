@@ -916,17 +916,48 @@ class BaselineTests(unittest.TestCase):
         def snapshot(ref, root):
             (root / path).parent.mkdir(parents=True)
             (root / path).write_text(workflow if ref == "base" else head)
-        def findings(root, current=None):
+        def findings(root, current=None, renames=None):
             diagnostics = [
                 dict(filepath=path, line=i, column=9, kind="expression", message="invalid")
                 for i, line in enumerate((root / path).read_text().splitlines(), 1) if "if: bad" in line
             ]
             return security.lint_findings(root, diagnostics, current)
-        with patch.object(security, "snapshot", snapshot), patch.object(security, "findings", findings):
+        with patch.object(security, "snapshot", snapshot), patch.object(
+            security, "findings", findings
+        ), patch.object(security, "workflow_renames", return_value={}):
             self.assertEqual(security.compare("base"), ({}, 2))
             head += step
             key = (f"{path}:14:9", "actionlint/expression", "invalid")
             self.assertEqual(security.compare("base"), ({key: 1}, 2))
+
+    def test_workflow_rename_maps_both_scanners_and_keeps_extra_occurrences(self):
+        import security
+        self.git("init", "-q")
+        path = Path(".github/workflows/check.yml")
+        dest = path.with_name("renamed check.yaml")
+        step = "  - run: build\n"
+        path.write_text("steps:\n" + step)
+        self.git("add", ".")
+        self.git("commit", "-m", "base")
+        path.rename(dest)
+        self.git("add", "-A")
+        self.git("commit", "-m", "rename")
+        renames = security.workflow_renames("HEAD^")
+        self.assertEqual(renames, {str(path): str(dest)})
+        before = self.root / "before"
+        (before / path).parent.mkdir(parents=True)
+        (before / path).write_text(dest.read_text())
+        dest.write_text("# header\n" + dest.read_text() + step)
+        def diagnostic(file, line):
+            return dict(filepath=str(file), line=line, column=5, kind="expression", message="invalid")
+        previous = collections.Counter(security.lint_findings(before, [diagnostic(path, 2)], self.root, renames))
+        current = collections.Counter(security.lint_findings(self.root, [diagnostic(dest, i) for i in (3, 4)]))
+        self.assertEqual(current - previous, {(f"{dest}:4:5", "actionlint/expression", "invalid"): 1})
+        loc = {"symbolic": {"route": {"route": [{"Key": "steps"}, {"Index": 0}]}},
+               "concrete": {"location": {"start_point": {"row": 1}}, "feature": "run: build"}}
+        key = security.zizmor_key(before, path, loc, self.root, dest)
+        loc["concrete"]["location"]["start_point"]["row"] = 2
+        self.assertEqual(key, security.zizmor_key(self.root, dest, loc))
 
     def test_zizmor_matches_a_renamed_step_against_the_current_tree(self):
         import security

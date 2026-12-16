@@ -1430,3 +1430,12 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertNotIn(4, security.matching_lines(before, after))
         after.write_text(after.read_text().replace("other", "build"))
         self.assertEqual(security.matching_lines(before, after)[4], 5)
+
+    def test_quoted_fence_cannot_extend_code_into_an_inline_comment(self):
+        for prefix in ("> ", "> > ", "  > "):
+            for fence in ("~~~", "```"):
+                lines = [fence, "`", fence, "text <!--", "[example](missing.md)", "-->", "`", "[doc](real.md)"]
+                text = "\n".join(prefix + line for line in lines)
+                self.assertEqual(list(brain.links("guide.md", text)), [(8, "real.md")])
+        text = "> Show `<!--\n> here` and [doc](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])

@@ -134,3 +134,21 @@ class BaselineTests(unittest.TestCase):
                 security.leak_report(failed)
             self.assertNotIn("private", str(caught.exception))
         self.assertFalse(security.leak_report(subprocess.CompletedProcess([], 0, b"[]")))
+
+    def test_retired_paths_are_reported_without_deleting_local_work(self):
+        import json
+        manifest = Path(baseline.MANIFEST)
+        old = json.loads(manifest.read_text())
+        old["files"]["retired"] = "old"
+        Path("retired").write_text("keep")
+        manifest.write_text(json.dumps(old))
+        with self.assertRaisesRegex(SystemExit, "retired"):
+            baseline.sync(self.root, apply=True, adopt=True)
+        self.assertEqual(Path("retired").read_text(), "keep")
+
+    def test_failed_replace_preserves_original(self):
+        from unittest.mock import patch
+        original = Path("CLAUDE.md").read_bytes()
+        with patch.object(Path, "replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            baseline.replace(Path("CLAUDE.md"), b"new", 0o644)
+        self.assertEqual(Path("CLAUDE.md").read_bytes(), original)

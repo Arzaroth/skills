@@ -70,6 +70,7 @@ per branch.
   `{"brain/architecture/api.md": ["src/api/*.rs"]}`. Patterns are repository
   relative. A mapped change needs the affected page updated or a reason in
   the commit body using `Brain-unchanged: brain/architecture/api.md | reason`.
+  Renew the reason if the mapped files change again.
 - Provide executable `.repo/lint` and `.repo/test` for the stack. The first
   checks formatting, types and lints. The second runs tests and coverage.
   Document prerequisites. Keep platform-only checks in CI.
@@ -83,7 +84,9 @@ per branch.
   before promising automatic reviews. Keep credentials outside public workflows.
 - The bundled checks use Betterleaks, pinned local Semgrep rules, Trivy,
   actionlint and zizmor. Extend rules for the stack as needed. PRs check new
-  findings. Full audits include history and a list of contracts to recheck.
+  findings using the proposed scripts and rules. Review changes to CI, scanners
+  and policy separately before merging. Independent enforcement requires a
+  protected check outside the PR. Full audits include history and a list of contracts to recheck.
   Investigate findings before suppressing any. Keep security jobs unprivileged.
   Review the runner choice for untrusted PRs. Keep repository credentials and
   release secrets out of the scan job.

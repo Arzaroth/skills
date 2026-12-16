@@ -52,6 +52,9 @@ per branch.
    On a feature branch, fetch the PR target branch and pass its remote-tracking
    ref to the gate. For a PR targeting `master` on `origin`, run
    `git fetch origin master` and `BASE_REF=origin/master mise run gate`.
+   The branch gate rejects an empty range. On a fork, fetch the upstream
+   target and set `BASE_REF` to that ref. Use `mise run audit` for a full
+   scan when there are no branch changes.
 6. For authorized publication follow [hosts and mirrors](references/hosts.md).
    Confirm the default branch SHA on each host and check CI. Update configured
    memories and report the URLs, identity, visibility, checks, coverage,

@@ -816,3 +816,42 @@ class BaselineTests(unittest.TestCase):
                                ("-    [real](a.md)", [(1, "a.md")]),
                                ("> text\n>\n>     [example](ignored.md)", [])):
             self.assertEqual(list(brain.links("guide.md", text)), expected)
+
+    def test_scan_wrapper_exit_status_with_stub_scanners(self):
+        self.git("init", "-q")
+        tools = self.root / "stubs"
+        tools.mkdir()
+        commands = {
+            "mise": 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"',
+            "betterleaks": "echo '[]'",
+            "semgrep": 'if [ "$SCENARIO" = failed ]; then exit 2; fi',
+            "zizmor": "echo '[]'",
+            "actionlint": "echo '[]'",
+            "trivy": """
+case "$SCENARIO" in
+    clean) echo '{}'; exit 0 ;;
+    malformed) echo 'not json'; exit 0 ;;
+    new) if [ ! -f changed ]; then echo '{}'; exit 0; fi ;;
+esac
+echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"CVE-fixture","PkgName":"demo","InstalledVersion":"1"}]}]}'
+""",
+        }
+        for name, body in commands.items():
+            tool = tools / name
+            tool.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
+            tool.chmod(0o755)
+        self.git("add", ".")
+        self.git("commit", "-m", "base")
+        Path("changed").touch()
+        self.git("add", "changed")
+        self.git("commit", "-m", "head")
+        for scenario in ("clean", "existing", "new", "malformed", "failed"):
+            with self.subTest(scenario=scenario):
+                env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", SCENARIO=scenario)
+                result = subprocess.run([".repo/scan", "--base", "HEAD^"], env=env,
+                                        capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode == 0, scenario in {"clean", "existing"}, result.stderr)
+                if scenario == "existing":
+                    self.assertIn("1 existing", result.stdout)
+                if scenario == "new":
+                    self.assertIn("CVE-fixture (demo@1)", result.stdout)

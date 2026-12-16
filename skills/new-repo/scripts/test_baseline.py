@@ -618,10 +618,16 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(list(brain.links("doc.md", text)), [(8, "actual.md")])
 
     def test_indented_code_after_rules_and_setext_headings(self):
-        for boundary in ("---", "***", "_ _ _", "- - -", "Title\n===", "Title\n--"):
+        for boundary in ("---", "***", "_ _ _", "- - -", "Title\n===", "Title\n--", "Title\n- "):
             text = boundary + "\n    [example](hidden.md)\n[doc](real.md)"
             with self.subTest(boundary=boundary):
                 self.assertEqual(list(brain.links("guide.md", text)), [(len(text.splitlines()), "real.md")])
+
+    def test_a_single_dash_can_start_a_list_with_a_link_on_the_next_line(self):
+        for marker in ("-", "- ", "* ", "1."):
+            text = marker + "\n    [doc](real.md)"
+            with self.subTest(marker=marker):
+                self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
 
     def test_renaming_a_step_keeps_its_existing_actionlint_finding(self):
         import security

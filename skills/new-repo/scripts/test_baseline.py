@@ -1572,3 +1572,67 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
             before.write_text(named)
             after.write_text(named.replace("first", "second") + "    continue-on-error: true\n")
             self.assertNotIn(3, security.matching_lines(before, after))
+
+    def test_complete_html_tags_only_open_blocks_outside_paragraphs(self):
+        for tag in ("<span>", "</span>", '<custom-tag title="a > b">'):
+            text = f"\n{tag}\n[hidden](a.md)\n\n[shown](b.md)"
+            self.assertEqual(list(brain.links("doc.md", text)), [(5, "b.md")])
+            text = f"paragraph\n{tag}\n[shown](a.md)"
+            self.assertEqual(list(brain.links("doc.md", text)), [(3, "a.md")])
+        self.assertEqual(list(brain.links("doc.md", "<https://a.org>\n[shown](a.md)")), [(2, "a.md")])
+
+    def test_planned_marker_in_an_attribute_is_not_visible(self):
+        self.assertFalse(brain.planned_title('<span title="Feature (Planned) preview">Feature</span>'))
+        self.assertTrue(brain.planned_title("Feature <em>(Planned)</em>"))
+
+    def test_document_aliases_require_the_entire_chain_in_git(self):
+        self.git("init", "-q")
+        Path("brain").mkdir()
+        Path("brain/BRAIN.md").touch()
+        Path(".gitignore").write_text("private/\n")
+        Path("private").mkdir()
+        Path("private/text").touch()
+        Path("private/map").write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
+        Path("private/hop").symlink_to("../brain/BRAIN.md")
+        Path("AGENTS.md").symlink_to("private/text")
+        Path("brain/impact.json").symlink_to("../private/map")
+        self.git("add", ".")
+        for path, target in (("brain/impact.json", "private/map"), ("AGENTS.md", "private/text"), ("AGENTS.md", "private/hop")):
+            if target == "private/hop":
+                Path(path).unlink()
+                Path(path).symlink_to(target)
+            result = subprocess.run([sys.executable, ".repo/brain.py"], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(f"{path}: unavailable in a clean checkout", result.stderr)
+            self.git("add", "-f", target)
+        subprocess.run([sys.executable, ".repo/brain.py"], check=True)
+
+    @unittest.skipIf(os.name == "nt", "Windows does not support control characters in file names")
+    def test_inventory_preserves_carriage_returns(self):
+        self.git("init", "-q")
+        Path("brain").mkdir()
+        Path("AGENTS.md").touch()
+        Path("brain/impact.json").write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
+        Path("brain/BRAIN.md").write_text("[page](a%0Db.md)")
+        Path("brain/a\rb.md").write_text("[bad](missing.md)")
+        self.git("add", ".")
+        result = subprocess.run([sys.executable, ".repo/brain.py"], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"brain/a\rb.md:1 missing brain/missing.md", result.stderr)
+
+    def test_actionlint_tracks_reindented_steps_and_relative_columns(self):
+        import security
+        current = Path("current")
+        current.mkdir()
+        path = Path("ci.yml")
+        workflow = "jobs:\n  build:\n    steps:\n"
+        step = "    - name: Example\n      run: bad\n"
+        path.write_text(workflow + step)
+        target = current / path
+        target.write_text(workflow + "".join("  " + line for line in step.splitlines(True)))
+        diagnostic = dict(filepath=str(path), line=5, column=12, kind="syntax", message="bad")
+        before = list(security.lint_findings(self.root, [diagnostic], current))
+        after = list(security.lint_findings(current, [dict(diagnostic, column=14)]))
+        self.assertEqual(before, after)
+        target.write_text(target.read_text().replace("build:", "other:"))
+        self.assertFalse(list(security.lint_findings(self.root, [diagnostic], current)))

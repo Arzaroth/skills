@@ -212,7 +212,7 @@ def prose(text):
                 segment = line[cursor:start]
                 escaped = (len(segment) - len(segment.rstrip("\\"))) % 2
                 cursor = start + 4
-                block_comment = content.lstrip().startswith("<!--") and line.find("<!--") == start
+                block_comment = line.find("<!--") == start and bool(re.match(r" {0,3}<!--", content))
                 comment = not escaped and (
                     block_comment or inline_comment_closes(lines, number, cursor + len(prefix), quote_depth, indents[-1])
                 )

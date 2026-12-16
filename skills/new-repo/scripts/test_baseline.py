@@ -605,6 +605,10 @@ class BaselineTests(unittest.TestCase):
         text = "- text <!--\n[hidden](missing.md) -->\n\n[visible](real.md)"
         self.assertEqual(list(brain.links("guide.md", text)), [(4, "real.md")])
 
+        for separator in ("***", "_ _ _", "---", "==="):
+            text = f"- text <!--\n{separator}\n[doc](missing.md) -->"
+            self.assertEqual(list(brain.links("guide.md", text)), [(3, "missing.md")])
+
     def test_shortcut_after_image_is_a_link(self):
         images = []
         text = "![alt][img][doc]\n\n[img]: icon.png\n[doc]: real.md"

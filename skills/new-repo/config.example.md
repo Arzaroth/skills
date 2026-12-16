@@ -30,7 +30,7 @@ Decides identity, CI host and release host. One family is fine.
 
 - *Default*: global git identity, CI and Releases on GitHub Actions.
 
-## Sibling templates
+## Stack examples
 
 | Stack | Closest sibling |
 | --- | --- |
@@ -44,7 +44,7 @@ Decides identity, CI host and release host. One family is fine.
 
 ## Coverage
 
-- Floor: 90% of lines across the whole project.
+- Floor: 98% of lines across the whole project.
 - Only exclusion: test infrastructure.
 - Reference script: `my-rust-tool`'s `scripts/coverage.sh`.
 

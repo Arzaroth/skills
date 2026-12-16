@@ -15,7 +15,7 @@ npx skills add Arzaroth/skills -s babysit-pr -g    # one skill, globally
 
 | Skill | What it does |
 | --- | --- |
-| [babysit-pr](skills/babysit-pr/SKILL.md) | Opens a pull/merge request and stays with it until it merges: triggers the reviewers, watches for their verdict, works each round of findings, pushes, re-triggers, merges when clean. GitHub (`gh`) and GitLab (`glab`), AI reviewers (CodeRabbit) and humans. |
+| [babysit-pr](skills/babysit-pr/SKILL.md) | Follows PR checks and reviewer feedback, batches fixes and honors the requested merge policy. |
 | [address-review-findings](skills/address-review-findings/SKILL.md) | Works one round of review comments: verifies each finding against the current code, fixes what is still valid, replies with a justification to what is not, pushes and answers every thread. |
 | [merge-stack](skills/merge-stack/SKILL.md) | Merges a stack of dependent PRs bottom-up, each through babysit-pr, triaging every finding against the stack tip. Flips the project's squash setting for the run and restores it. |
 | [rebase-and-adapt](skills/rebase-and-adapt/SKILL.md) | Brings an old branch or PR/MR up to date: checks whether the same work already landed, rebases only what is still needed, then extends the change to the code the base gained since (new call sites, new enum cases, new files using the old pattern). Handles stacks. |
@@ -23,9 +23,9 @@ npx skills add Arzaroth/skills -s babysit-pr -g    # one skill, globally
 | [docs-update](skills/docs-update/SKILL.md) | Checks whether the repo's own docs still describe the code after recent changes, and updates the stale ones. Its prose goes through the [`unslop`](https://github.com/cursor/plugins) skill. |
 | [next-features](skills/next-features/SKILL.md) | Explores the project and proposes what to build next, including ideas not in the roadmap. |
 | [render-plan](skills/render-plan/SKILL.md) | Renders a Claude Code plan (`~/.claude/plans/*.md`) as GFM in the reply when the client renders markdown, otherwise as a styled page: an Artifact when the tool exists, else standalone HTML opened in the browser. |
-| [thermo-nuclear-code-quality-review](skills/thermo-nuclear-code-quality-review/SKILL.md) | An extremely strict maintainability review: abstraction quality, giant files, spaghetti conditions, "code judo" restructurings. |
+| [thermo-nuclear-code-quality-review](skills/thermo-nuclear-code-quality-review/SKILL.md) | Opt-in maintainability audit of a diff or subsystem, with concrete failure cases and simplification options. |
 | [analyse-causes](skills/analyse-causes/SKILL.md) | Writes a ticket's root cause and fix into one tracker field and points the other analysis fields at it. Configurable. |
-| [new-repo](skills/new-repo/SKILL.md) | Sets up a new project repository the way its siblings are: forge + mirror, licence, green skeleton, CI with a coverage floor, docs, project skills, in layered commits. Configurable. |
+| [new-repo](skills/new-repo/SKILL.md) | Creates or upgrades a project using a versioned baseline, stack-specific CI, security checks, linked agent instructions, a maintained brain and configurable hosting. |
 | [time-tracking](skills/time-tracking/SKILL.md) | Reconstructs a timesheet for a date range from Claude Code session logs, shell history and browser history. Configurable. |
 
 babysit-pr, address-review-findings and merge-stack work together: the last

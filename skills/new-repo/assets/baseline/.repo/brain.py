@@ -70,7 +70,7 @@ def destinations(line, descriptions=None, definitions=None):
                 continue
             key = suffix[1] if suffix and suffix[1] else line[opening + 1:match.start()]
             target = definitions.get(label(key))
-            if not target:
+            if target is None:
                 continue
             cursor = suffix.end() if suffix else match.start() + 1
             position = opening
@@ -159,6 +159,9 @@ SETEXT = re.compile(r" {0,3}(?:=+|-+)[ \t]*")
 THEMATIC = re.compile(r" {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})\s*")
 
 
+RAW_END = re.compile(r"</(?:pre|script|style|textarea)>", re.I)
+
+
 def prose(text):
     fence = None
     fence_container = None
@@ -177,10 +180,11 @@ def prose(text):
                 fence = None
         prefix = re.match(r"(?: {0,3}>[ \t]?)*", line)[0]
         if raw_block:
-            closing, depth, indent = raw_block
-            rest = line[len(prefix):].expandtabs(4)
-            if prefix.count(">") >= depth and (not rest.strip() or rest.startswith(" " * indent)):
-                if closing in line.lower():
+            container, indent = raw_block
+            marker = container.match(line)
+            rest = line[marker.end():].expandtabs(4) if marker else ""
+            if marker and (not rest.strip() or rest.startswith(" " * indent)):
+                if RAW_END.search(line):
                     raw_block = None
                 continue
             raw_block = None
@@ -247,10 +251,10 @@ def prose(text):
                 fence = match[1]
                 paragraph = False
                 continue
-        if not comment and (tag := re.match(r" {0,3}<(pre|script|style|textarea)(?=[ \t>]|$)", content, re.I)):
-            closing = f"</{tag[1].lower()}>"
-            if closing not in content.lower():
-                raw_block = closing, quote_depth, indents[-1]
+        if not comment and re.match(r" {0,3}<(pre|script|style|textarea)(?=[ \t>]|$)", content, re.I):
+            if not RAW_END.search(content):
+                container = re.compile(r"(?: {0,3}>[ \t]?){" + str(quote_depth) + "}")
+                raw_block = container, indents[-1]
             paragraph = False
             continue
         visible = []
@@ -385,6 +389,29 @@ def link_targets(text, definition_lines=None):
             yield number + body.count("\n", 0, start), target, hidden
 
 
+def unchecked_alias(target, checkout):
+    root = Path.cwd()
+    current = root
+    remaining = list(reversed(Path(target).parts))
+    followed = 0
+    while remaining:
+        part = remaining.pop()
+        current = current.parent if part == ".." else current / part
+        if not current.is_relative_to(root):
+            return target
+        if current.is_symlink():
+            alias = current.relative_to(root).as_posix()
+            followed += 1
+            if alias not in checkout or followed > 40:
+                return alias
+            link = current.readlink()
+            if link.is_absolute():
+                return alias
+            remaining.extend(reversed(link.parts))
+            current = current.parent
+    return None
+
+
 def links(path, text, definition_lines=None, images=None, checkout=None):
     for number, target, image in link_targets(text, definition_lines):
         try:
@@ -395,7 +422,7 @@ def links(path, text, definition_lines=None, images=None, checkout=None):
         if not url.scheme and not url.netloc and url.path:
             raw = unquote(url.path)
             target = raw.lstrip("/") if raw.startswith("/") else posixpath.join(posixpath.dirname(path), raw)
-            original = posixpath.normpath(target)
+            original = target
             try:
                 target = Path(target).resolve().relative_to(Path.cwd()).as_posix()
             except (ValueError, OSError, RuntimeError):
@@ -404,9 +431,9 @@ def links(path, text, definition_lines=None, images=None, checkout=None):
             if raw.endswith("/") and not Path(target).is_dir():
                 yield number, f"not a directory {target}"
                 continue
-            if checkout is not None and original != target and target in checkout and original not in checkout:
-                if not any(parent.as_posix() in checkout and parent.is_symlink() for parent in Path(original).parents):
-                    yield number, original
+            if checkout is not None and target in checkout:
+                if alias := unchecked_alias(original, checkout):
+                    yield number, f"invalid local alias {alias}"
                     continue
             if image and images is not None:
                 images.append((number, target))

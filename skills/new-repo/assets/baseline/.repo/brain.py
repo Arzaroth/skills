@@ -37,7 +37,7 @@ def destinations(line):
                 break
 
 
-def links(path, text):
+def prose(text):
     fence = None
     for number, line in enumerate(text.splitlines(), 1):
         if fence:
@@ -47,6 +47,11 @@ def links(path, text):
         if match := re.match(r" {0,3}(`{3,}|~{3,})", line):
             fence = match[1]
             continue
+        yield number, line
+
+
+def links(path, text):
+    for number, line in prose(text):
         line = re.sub(r"`+[^`]*`+", "", line)
         for target in destinations(line):
             try:
@@ -77,7 +82,8 @@ def validate(files, mapping):
                 errors.append(f"{path}:{number} missing {target}")
             graph[path].add(target)
         if path.startswith(("brain/architecture/", "brain/features/")) and not path.endswith("/index.md"):
-            sources = text.partition("\n## Sources\n")[2]
+            body = "\n".join(line for _, line in prose(text))
+            sources = body.partition("\n## Sources\n")[2]
             if not sources.strip() or "\n## " in sources:
                 errors.append(f"{path} must end with Sources")
             elif "(Planned)" not in text.splitlines()[0] and not any(

@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import tempfile
 from pathlib import Path
 
 
@@ -11,6 +12,19 @@ MANIFEST = ".repo/baseline.json"
 
 def digest(file):
     return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def replace(dest, data, mode):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(data)
+            f.close()
+            tmp.chmod(mode)
+            tmp.replace(dest)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def sync(root, apply=False, adopt=False):
@@ -41,20 +55,26 @@ def sync(root, apply=False, adopt=False):
             if current != old.get("files", {}).get(name) and not adopt:
                 conflicts.append(name)
         changed.append((src, dest))
+    retired = []
+    for name in sorted(set(old.get("files", {})) - desired.keys()):
+        dest = root / name
+        if not dest.is_relative_to(root) or dest.resolve() != dest:
+            raise ValueError(f"Unsafe retired path {name}")
+        if dest.exists():
+            retired.append(name)
+    if retired:
+        raise SystemExit("Review retired baseline files and move or remove them: " + ", ".join(retired))
     if conflicts:
         raise SystemExit("Local edits or unmanaged files: " + ", ".join(conflicts))
     new = {"version": VERSION, "files": desired}
     for src, dest in changed:
         print(dest.relative_to(root))
         if apply:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(src.read_bytes())
-            dest.chmod(src.stat().st_mode & 0o777)
+            replace(dest, src.read_bytes(), src.stat().st_mode & 0o777)
     if old != new:
         print(MANIFEST)
         if apply:
-            manifest.parent.mkdir(parents=True, exist_ok=True)
-            manifest.write_text(json.dumps(new, indent=2) + "\n")
+            replace(manifest, (json.dumps(new, indent=2) + "\n").encode(), 0o644)
     return bool(changed or old != new)
 
 

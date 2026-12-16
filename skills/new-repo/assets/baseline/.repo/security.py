@@ -14,7 +14,18 @@ def git(*args):
 
 def findings(root):
     workflows = root / ".github/workflows"
-    if workflows.exists():
+    files = sorted(str(f.relative_to(root)) for f in workflows.glob("*.y*ml") if f.suffix in {".yml", ".yaml"})
+    if files:
+        lint = subprocess.run(["actionlint", "-shellcheck=", "-format", "{{json .}}", *files],
+                              cwd=root, stdout=subprocess.PIPE)
+        if lint.returncode not in (0, 1):
+            raise SystemExit(f"actionlint failed (exit {lint.returncode})")
+        diagnostics = json.loads(lint.stdout)
+        if lint.returncode and not diagnostics:
+            raise SystemExit("actionlint failed without diagnostics")
+        for item in diagnostics:
+            yield (item["filepath"], "actionlint/" + item["kind"], item["message"])
+
         output = subprocess.check_output([
             "zizmor", "--offline", "--min-severity", "high", "--format", "json",
             "--no-exit-codes", ".github/workflows",
@@ -27,7 +38,7 @@ def findings(root):
                     yield (path, finding["ident"], loc["concrete"]["feature"])
     output = subprocess.check_output([
         "trivy", "fs", "--scanners", "vuln", "--severity", "HIGH,CRITICAL",
-        "--ignore-unfixed", "--format", "json", "--no-progress", ".",
+        "--ignore-unfixed", "--include-dev-deps", "--format", "json", "--no-progress", ".",
     ], cwd=root)
     for result in json.loads(output).get("Results", []):
         for vuln in result.get("Vulnerabilities", []):
@@ -82,7 +93,7 @@ def main():
     parser.add_argument("--base")
     args = parser.parse_args()
     base = git("merge-base", args.base, "HEAD") if args.base else None
-    if base and git("status", "--porcelain"):
+    if git("status", "--porcelain"):
         raise SystemExit("Commit changes before scanning the branch. Use mise run check while editing.")
     if not base and git("rev-parse", "--is-shallow-repository") == "true":
         raise SystemExit("Fetch full history before auditing: git fetch --unshallow")
@@ -95,11 +106,10 @@ def main():
         semgrep.extend(["--baseline-commit", base])
     report = subprocess.run(leaks, capture_output=True)
     failed = leak_report(report)
-    for command in (["actionlint", "-shellcheck="], semgrep):
-        failed |= subprocess.run(command).returncode != 0
+    failed |= subprocess.run(semgrep).returncode != 0
     added, existing = compare(base)
     for path, issue, detail in added.elements():
-        package = f" ({detail})" if issue.startswith(("CVE-", "GHSA-")) else ""
+        package = f" ({detail})" if issue.startswith(("CVE-", "GHSA-", "actionlint/")) else ""
         print(f"{path}: {issue}{package}")
         failed = True
     print(f"{existing} existing workflow or dependency findings")

@@ -1653,3 +1653,14 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         Path("brain/scratch/keep").touch()
         self.git("add", "brain/scratch/keep")
         subprocess.run(command, check=True)
+
+    def test_duplicate_step_names_allow_unique_timeout_only_matches(self):
+        import security
+        before, after = Path("before"), Path("after")
+        step = "  - name: Test\n    run: {}\n"
+        first, second = step.format("bad"), step.format("other")
+        before.write_text("steps:\n" + first + second)
+        after.write_text("steps:\n" + first.replace("    run:", "    timeout-minutes: 2\n    run:") + second)
+        self.assertEqual(security.matching_lines(before, after)[3], 4)
+        after.write_text("steps:\n" + first.replace("    run:", "    timeout-minutes: 2\n    run:") * 2)
+        self.assertNotIn(3, security.matching_lines(before, after))

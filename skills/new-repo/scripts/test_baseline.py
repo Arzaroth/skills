@@ -96,3 +96,41 @@ class BaselineTests(unittest.TestCase):
                                 text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("api.rs affects brain/a.md", result.stderr)
+
+    def test_bad_mapping_and_destinations(self):
+        for value in (None, [], [None], [1], [""]):
+            with self.subTest(value=value):
+                errors = brain.validate({"page.md"}, {"page.md": value})
+                self.assertTrue(any("page.md" in error for error in errors))
+        links = list(brain.links("brain/doc.md", r"[a](v(2).md) [b](a\(b\).md) [c](https://[bad)"))
+        self.assertEqual(links[:2], [(1, "brain/v(2).md"), (1, "brain/a(b).md")])
+        self.assertIn("invalid URL", links[2][1])
+
+    def test_audit_includes_deletions(self):
+        from unittest.mock import patch
+        output = io.StringIO()
+        with patch.object(brain, "git", side_effect=["12345678", "\0abc123\0\nsrc/deleted.rs\0"]), contextlib.redirect_stdout(output):
+            brain.audit({"brain/doc.md": ["src/*.rs"]})
+        self.assertIn("abc123", output.getvalue())
+
+    def test_security_diff_counts_duplicates(self):
+        from unittest.mock import patch
+        import security
+        item = ("Cargo.lock", "CVE-test", "example")
+        with patch.object(security, "snapshot") as snapshot, patch.object(
+            security, "findings", side_effect=[[item], [item], [item], [item, item], [item]]
+        ):
+            self.assertEqual(security.compare("base"), ({}, 1))
+            self.assertEqual(security.compare("base"), ({item: 1}, 1))
+            self.assertEqual(security.compare(None), ({item: 1}, 0))
+            self.assertEqual([call.args[0] for call in snapshot.call_args_list],
+                             ["base", "HEAD", "base", "HEAD", "HEAD"])
+
+    def test_leak_scanner_failures_do_not_print_secrets(self):
+        import security
+        for code, report in [(0, b"bad"), (1, b""), (1, b"[]"), (2, b"[]")]:
+            failed = subprocess.CompletedProcess([], code, report, b"private")
+            with self.assertRaisesRegex(SystemExit, "Betterleaks failed") as caught:
+                security.leak_report(failed)
+            self.assertNotIn("private", str(caught.exception))
+        self.assertFalse(security.leak_report(subprocess.CompletedProcess([], 0, b"[]")))

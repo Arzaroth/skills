@@ -1425,3 +1425,8 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertEqual(security.matching_lines(before, after)[2], 3)
         after.write_text("steps:\n  - id: other\n    uses: bad\n")
         self.assertNotIn(2, security.matching_lines(before, after))
+        before.write_text("jobs:\n  id:\n    steps:\n      - uses: bad\n        id: build\n")
+        after.write_text("jobs:\n  id:\n    steps:\n      - id: other\n        uses: bad\n")
+        self.assertNotIn(4, security.matching_lines(before, after))
+        after.write_text(after.read_text().replace("other", "build"))
+        self.assertEqual(security.matching_lines(before, after)[4], 5)

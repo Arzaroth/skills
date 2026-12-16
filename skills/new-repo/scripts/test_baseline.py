@@ -592,9 +592,19 @@ class BaselineTests(unittest.TestCase):
         doc.write_text("# Feature\n\n## Sources\n![see [doc][d]](diagram.png)\n\n[d]: ../../AGENTS.md")
         self.assertIn(f"{doc} needs a source link", brain.validate(files, mapping))
         self.assertIn(f"Unreachable from brain/BRAIN.md: {doc}", brain.validate(files, mapping))
+        doc.write_text("# Feature\n\n## Sources\n![see [doc](../../AGENTS.md)][logo]\n\n[logo]: ../../AGENTS.md")
+        self.assertIn(f"{doc} needs a source link", brain.validate(files, mapping))
         index.write_text("[![x](missing.png)](features/example.md)")
         doc.write_text("# Feature\n\n## Sources\n" + r"\![x](../../AGENTS.md)")
         self.assertEqual(brain.validate(files, mapping), ["brain/BRAIN.md:1 missing brain/missing.png"])
+
+    def test_list_comment_ends_on_dedent(self):
+        text = "- <!-- note\n  [hidden](x.md)\n\n## Sources\n[doc](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(5, "real.md")])
+
+    def test_escaped_brackets_in_reference_labels(self):
+        text = r"[guide][api\[v2\]]" + "\n\n" + r"[api\[v2\]]: missing.md"
+        self.assertEqual(list(brain.links("guide.md", text)), [(1, "missing.md")])
 
     def test_soft_break_in_reference_labels(self):
         for link in ("[model\ncatalog][]", "[doc][model\ncatalog]", "[model catalog]"):
@@ -897,6 +907,11 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.git("rev-parse", "moving"), self.git("rev-parse", "HEAD"))
         self.assertEqual(result.stdout.splitlines(), [f"--base {base}"] * 2)
+        self.assertNotIn("no branch changes", result.stderr)
+        result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("no branch changes", result.stderr)
+        self.assertIn("BASE_REF", result.stderr)
 
     def test_list_fences_and_indented_examples_respect_container_boundaries(self):
         for text, expected in (("- ~~~\n  example\n> [real](a.md)", [(3, "a.md")]),

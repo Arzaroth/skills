@@ -773,3 +773,36 @@ class BaselineTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Commit changes", result.stderr)
             self.assertFalse(result.stdout)
+
+    def test_trivy_disables_snapshot_config_and_ignore_files(self):
+        import security
+        from unittest.mock import patch
+        with patch.object(security, "snapshot"), patch.object(
+            subprocess, "check_output", return_value=b'{"Results":[]}'
+        ) as trivy:
+            self.assertEqual(security.compare("base"), ({}, 0))
+            self.assertEqual(trivy.call_count, 2)
+            for call in trivy.call_args_list:
+                command = call.args[0]
+                self.assertEqual(command[0:2], ["trivy", "fs"])
+                for flag in ("--config", "--ignorefile"):
+                    self.assertEqual(command[command.index(flag) + 1], "")
+
+    def test_gate_pins_base_before_tests_move_the_ref(self):
+        self.git("init", "-q")
+        self.git("commit", "--allow-empty", "-m", "root")
+        base = self.git("rev-parse", "HEAD")
+        self.git("branch", "moving", base)
+        Path("mise").write_text("#!/bin/sh\ngit branch -f moving HEAD\n")
+        Path(".repo/test").write_text("#!/bin/sh\nexit 0\n")
+        Path(".repo/brain.py").write_text("import sys\nprint(*sys.argv[1:])")
+        Path(".repo/scan").write_text('#!/bin/sh\necho "$@"\n')
+        for stub in ("mise", ".repo/test", ".repo/scan"):
+            Path(stub).chmod(0o755)
+        self.git("add", ".")
+        self.git("commit", "-m", "stubs")
+        env = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}", BASE_REF="moving")
+        result = subprocess.run(["mise-tasks/gate"], capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.git("rev-parse", "moving"), self.git("rev-parse", "HEAD"))
+        self.assertEqual(result.stdout.splitlines(), [f"--base {base}"] * 2)

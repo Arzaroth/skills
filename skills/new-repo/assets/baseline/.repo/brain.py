@@ -369,9 +369,9 @@ def planned_title(title):
     for start, end in descriptions:
         visible[start:end] = [""] * (end - start)
     for start, end, _, _ in spans:
-        visible[start + 1:end] = [""] * (end - start - 1)
+        visible[start + 1:end] = ["\x01"] * (end - start - 1)
     text = REFERENCE.sub(lambda m: "" if image_label(m.string, m.start()) else m[1], "".join(visible))
-    return any(token.strip("*_") == "(Planned)" for token in text.split())
+    return any(token.strip("*_") == "(Planned)" for token in text.replace("\x01", "").split())
 
 
 def validate(files, mapping):

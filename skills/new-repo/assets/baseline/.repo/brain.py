@@ -361,6 +361,18 @@ def links(path, text, definition_lines=None, images=None):
                 yield number, target
 
 
+def planned_title(title):
+    body = mask_code(title)
+    parts = []
+    cursor = 0
+    for start, end, _, _ in destinations(body):
+        parts.append(body[cursor:start + 1])
+        cursor = end
+    parts.append(body[cursor:])
+    text = REFERENCE.sub(lambda m: m[1], "".join(parts))
+    return any(token.strip("*_") == "(Planned)" for token in text.split())
+
+
 def validate(files, mapping):
     errors = []
     if not isinstance(mapping, dict) or not mapping:
@@ -397,7 +409,7 @@ def validate(files, mapping):
                 sources, re.M,
             )
             title = re.search(r"^ {0,3}#[ \t]+(.+)$", body[:section.start()] if section else body, re.M)
-            planned = title and "(Planned)" in mask_code(title[1]).split()
+            planned = title and planned_title(title[1])
             if not section or next_heading or (planned and not sources.strip()):
                 errors.append(f"{path} must end with Sources")
             elif not planned and not any(

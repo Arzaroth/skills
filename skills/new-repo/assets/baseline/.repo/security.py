@@ -82,8 +82,12 @@ def rename_candidates(lines, other, matched):
 
 def id_candidates(path):
     candidates = collections.defaultdict(list)
-    for i, key in enumerate(workflow_lines(path, omit_id=True), 1):
-        candidates[key].append(i)
+    for i, (parents, line) in enumerate(workflow_lines(path, omit_id=True), 1):
+        if line.lstrip().startswith(b"- "):
+            indent = parents[-1][0] + 2
+            line = b" " * indent + line[indent:]
+            parents += ((indent, line.lstrip()),)
+        candidates[parents, line].append(i)
     return candidates
 
 

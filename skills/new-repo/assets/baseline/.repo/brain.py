@@ -345,7 +345,7 @@ def validate(files, mapping):
                 r"(?!>|(?:[-+*]|[0-9]+[.)]|#{3,6})(?:[ \t]|$))\S.*\n {0,3}(?:=+|-+)[ \t]*$)",
                 sources, re.M,
             )
-            planned = "(Planned)" in text.splitlines()[0]
+            planned = "(Planned)" in text.partition("\n")[0]
             if not section or next_heading or (planned and not sources.strip()):
                 errors.append(f"{path} must end with Sources")
             elif not planned and not any(

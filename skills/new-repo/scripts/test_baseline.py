@@ -367,7 +367,10 @@ class BaselineTests(unittest.TestCase):
         import security
         from unittest.mock import patch
         with patch.object(security, "git", return_value="abc") as git:
-            self.assertEqual(security.leak_history("base"), "--diff-merges=first-parent base..HEAD")
+            self.assertEqual(security.leak_history("base"), [
+                "--diff-merges=remerge base..HEAD",
+                "--diff-merges=first-parent --min-parents=3 base..HEAD",
+            ])
             git.assert_called_once_with("rev-list", "--min-parents=3", "--max-count=1", "base..HEAD")
 
     def test_repeated_step_insertions_preserve_existing_diagnostics(self):

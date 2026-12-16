@@ -135,7 +135,8 @@ def inline_comment_closes(lines, number, cursor, depth, indent):
     return False
 
 
-SEPARATOR = re.compile(r" {0,3}(?:=+|-+|(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})\s*")
+SETEXT = re.compile(r" {0,3}(?:=+|-+)[ \t]*")
+THEMATIC = re.compile(r" {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})\s*")
 
 
 def prose(text):
@@ -186,8 +187,12 @@ def prose(text):
             continue
         prior_indent = indents[-1]
         content = line.expandtabs(4)[prior_indent:]
-        while not comment and not SEPARATOR.fullmatch(content) and (item := re.match(r" {0,3}(?:[-+*]|[0-9]+[.)])( +)", content)):
-            if len(item[1]) > 4:
+        underline = paragraph and SETEXT.fullmatch(content)
+        while not comment and not underline and not THEMATIC.fullmatch(content):
+            item = re.match(r" {0,3}(?:[-+*]|[0-9]+[.)])( +|$)", content)
+            if not item:
+                break
+            if not content[item.end():] or len(item[1]) > 4:
                 indents.append(indents[-1] + item.start(1) + 1)
                 paragraph = False
                 content = None
@@ -236,7 +241,7 @@ def prose(text):
                 visible.append(segment + (" " if comment else "<!--"))
         line = "".join(visible)
         paragraph = bool(line.strip()) and not (
-            re.match(r" {0,3}#{1,6}(?:\s|$)", content) or SEPARATOR.fullmatch(content)
+            re.match(r" {0,3}#{1,6}(?:\s|$)", content) or underline or THEMATIC.fullmatch(content)
         )
         item = indents[-1] > prior_indent
         if indents[-1]:
@@ -256,7 +261,7 @@ def blocks(text):
             depth += 1
         new_quote = depth != quote_depth
         quote_depth = depth
-        if SEPARATOR.fullmatch(line):
+        if SETEXT.fullmatch(line) or THEMATIC.fullmatch(line):
             continue
         heading = re.match(r"^ {0,3}#{1,6}(?:\s|$)", line)
         if not line.strip() or number != start + len(block) or new_quote or item or heading:

@@ -595,3 +595,13 @@ class BaselineTests(unittest.TestCase):
         loc = {"symbolic": {"route": {"route": [{"Key": "steps"}, {"Index": 0}]}},
                "concrete": {"location": {"start_point": {"row": 2}}, "feature": "run: bad"}}
         self.assertEqual(security.zizmor_key(self.root, path, loc, current), security.zizmor_key(current, path, loc))
+
+    def test_quote_boundaries_and_contained_definitions(self):
+        text = "Press ` to toggle.\n> See [spec](missing.md) and `code`."
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "missing.md")])
+        self.assertEqual(list(brain.links("guide.md", "> `example\n> [link](hidden.md)`")), [])
+        for prefix in ("> ", "- ", "1. ", "> > "):
+            text = "See [spec].\n\n" + prefix + r"[spec]: target\(x\).md"
+            self.assertEqual(list(brain.links("guide.md", text)), [(1, "target(x).md")])
+        text = r"[spec]: <target\(x\)%20two.md>" + "\n\n[spec]"
+        self.assertEqual(list(brain.links("guide.md", text)), [(3, "target(x) two.md")])

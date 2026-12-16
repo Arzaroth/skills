@@ -575,6 +575,23 @@ class BaselineTests(unittest.TestCase):
             text = f"Text <!-- hidden\n{prefix}[link](ignored.md) --> [link](real.md)"
             self.assertEqual(list(brain.links("guide.md", text)), [(2, "real.md")])
 
+    def test_images_are_checked_but_cannot_connect_pages_or_cite_sources(self):
+        Path("AGENTS.md").touch()
+        Path("brain/features").mkdir(parents=True)
+        index = Path("brain/BRAIN.md")
+        doc = Path("brain/features/example.md")
+        files = {"AGENTS.md", str(index), str(doc)}
+        mapping = {str(doc): ["AGENTS.md"]}
+        for pattern in ("![x]({})", "![x][id]\n\n[id]: {}", "![x][]\n\n[x]: {}", "![x]\n\n[x]: {}"):
+            index.write_text(pattern.format("features/example.md"))
+            doc.write_text("# Feature\n\n## Sources\n" + pattern.format("../../AGENTS.md"))
+            self.assertCountEqual(brain.validate(files, mapping), [
+                f"{doc} needs a source link", f"Unreachable from brain/BRAIN.md: {doc}"
+            ])
+        index.write_text("[![x](missing.png)](features/example.md)")
+        doc.write_text("# Feature\n\n## Sources\n" + r"\![x](../../AGENTS.md)")
+        self.assertEqual(brain.validate(files, mapping), ["brain/BRAIN.md:1 missing brain/missing.png"])
+
     def test_soft_break_in_reference_labels(self):
         for link in ("[model\ncatalog][]", "[doc][model\ncatalog]", "[model catalog]"):
             text = "[model\ncatalog]: missing.md\n\n" + link
@@ -892,7 +909,12 @@ class BaselineTests(unittest.TestCase):
         commands = {
             "mise": 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"',
             "betterleaks": "echo '[]'",
-            "semgrep": 'if [ "$SCENARIO" = failed ]; then exit 2; fi',
+            "semgrep": """
+if [ "$SCENARIO" = failed ]; then exit 2; fi
+if [ "$SCENARIO" = excluded ] && [ -f .semgrepignore ] && grep -qx fixture sample.py; then
+    case " $* " in *" --x-ignore-semgrepignore-files "*) exit 1 ;; esac
+fi
+""",
             "zizmor": "echo '[]'",
             "actionlint": "echo '[]'",
             "trivy": """
@@ -911,9 +933,11 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.git("add", ".")
         self.git("commit", "-m", "base")
         Path("changed").touch()
-        self.git("add", "changed")
+        Path(".semgrepignore").write_text("sample.py\n")
+        Path("sample.py").write_text("fixture\n")
+        self.git("add", "changed", ".semgrepignore", "sample.py")
         self.git("commit", "-m", "head")
-        for scenario in ("clean", "existing", "new", "malformed", "failed"):
+        for scenario in ("clean", "existing", "new", "malformed", "failed", "excluded"):
             with self.subTest(scenario=scenario):
                 env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", SCENARIO=scenario)
                 result = subprocess.run([".repo/scan", "--base", "HEAD^"], env=env,

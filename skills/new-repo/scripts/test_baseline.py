@@ -855,3 +855,16 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
                     self.assertIn("1 existing", result.stdout)
                 if scenario == "new":
                     self.assertIn("CVE-fixture (demo@1)", result.stdout)
+
+    def test_unclosed_quoted_comment_stops_at_the_end_of_the_quote(self):
+        text = "> <!-- note\n> [hidden](ignored.md)\n\n## Sources\n\n[doc](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(6, "real.md")])
+        text = "<!-- note\n> [hidden](ignored.md)\n-->\n[doc](real.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(4, "real.md")])
+
+    def test_comment_openers_in_link_titles_are_literal(self):
+        for link in ('[doc](one.md "Syntax: <!--")', '[doc](<one.md> "Syntax: <!--")'):
+            text = link + "\n[more](two.md)"
+            self.assertEqual(list(brain.links("guide.md", text)), [(1, "one.md"), (2, "two.md")])
+        text = '[doc]: one.md\n"Syntax: <!--"\n\n[doc]\n[more](two.md)'
+        self.assertCountEqual(brain.links("guide.md", text), [(4, "one.md"), (5, "two.md")])

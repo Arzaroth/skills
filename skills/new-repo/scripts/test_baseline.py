@@ -282,7 +282,7 @@ class BaselineTests(unittest.TestCase):
         import security
         for args, revisions in (([], "--all"), (["--base", "main"], "base..HEAD")):
             with patch.object(sys, "argv", ["security.py", *args]), patch.object(
-                security, "git", side_effect=["", "false", "base"]
+                security, "git", side_effect=["", "false", "base", ""]
             ), patch.object(security, "compare", return_value=(collections.Counter(), 0)), patch.object(
                 subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"[]")
             ) as run, contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as result:

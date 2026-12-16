@@ -20,18 +20,25 @@ def unescape(text):
     return re.sub(r"\\([" + re.escape(string.punctuation) + r" ])", r"\1", text)
 
 
+def image_label(text, start):
+    if not start or text[start - 1] != "!":
+        return False
+    before = text[:start - 1]
+    return (len(before) - len(before.rstrip("\\"))) % 2 == 0
+
+
 def destinations(line):
     cursor = 0
-    labels = 0
+    labels = []
     for match in re.finditer(r"\\.|\[|\](?:\(\s*)?", line):
         if match.start() < cursor:
             continue
         if match[0] == "[":
-            labels += 1
+            labels.append(image_label(line, match.start()))
             continue
         if not match[0].startswith("]") or not labels:
             continue
-        labels -= 1
+        image = labels.pop()
         if match[0] == "]":
             continue
         start = match.end()
@@ -39,7 +46,7 @@ def destinations(line):
             end = line.find(">", start)
             if end != -1 and "\n" not in line[start:end] and (tail := LINK_END.match(line, end + 1)):
                 cursor = tail.end()
-                yield match.start(), cursor, unescape(line[start+1:end])
+                yield match.start(), cursor, unescape(line[start+1:end]), image
             continue
         depth = 0
         escaped = False
@@ -56,7 +63,7 @@ def destinations(line):
             elif ch == ")" or ch.isspace():
                 if not depth and (tail := LINK_END.match(line, index)):
                     cursor = tail.end()
-                    yield match.start(), cursor, unescape(line[start:index])
+                    yield match.start(), cursor, unescape(line[start:index]), image
                 break
 
 
@@ -74,7 +81,7 @@ def protect_comment_examples(text):
     for part in parts:
         part = CODE_SPAN.sub(lambda m: m[0].replace("<!--", "&lt;!--"), part)
         if "<!--" in part:
-            spans = [(start, end) for start, end, _ in destinations(part)]
+            spans = [(start, end) for start, end, _, _ in destinations(part)]
             spans.extend(match.span() for match in DEFINITION.finditer(part))
             protected = list(part)
             for start, end in spans:
@@ -275,8 +282,8 @@ def link_targets(text, definition_lines=None):
     for number, body in sections:
         references = []
         cursor = 0
-        for start, end, target in destinations(body):
-            yield number + body.count("\n", 0, start), target
+        for start, end, target, image in destinations(body):
+            yield number + body.count("\n", 0, start), target, image
             if definitions:
                 references.append(body[cursor:start + 2])
                 references.append("\n" * body.count("\n", start, end))
@@ -287,11 +294,11 @@ def link_targets(text, definition_lines=None):
             for match in REFERENCE.finditer(body):
                 target = definitions.get(label(match[2] or match[1]))
                 if target:
-                    yield number + body.count("\n", 0, match.start()), target
+                    yield number + body.count("\n", 0, match.start()), target, image_label(body, match.start())
 
 
-def links(path, text, definition_lines=None):
-    for number, target in link_targets(text, definition_lines):
+def links(path, text, definition_lines=None, images=None):
+    for number, target, image in link_targets(text, definition_lines):
         try:
             url = urlsplit(target)
         except ValueError:
@@ -308,7 +315,10 @@ def links(path, text, definition_lines=None):
             if raw.endswith("/") and not Path(target).is_dir():
                 yield number, f"not a directory {target}"
                 continue
-            yield number, target
+            if image and images is not None:
+                images.append((number, target))
+            else:
+                yield number, target
 
 
 def validate(files, mapping):
@@ -326,11 +336,12 @@ def validate(files, mapping):
         text = Path(path).read_text()
         graph[path] = set()
         definition_lines = set()
-        targets = list(links(path, text, definition_lines))
-        for number, target in targets:
+        images = []
+        targets = list(links(path, text, definition_lines, images))
+        for number, target in targets + images:
             if target not in files and target not in dirs:
                 errors.append(f"{path}:{number} missing {target}")
-            graph[path].add(target)
+        graph[path].update(target for _, target in targets)
         if path.startswith(("brain/architecture/", "brain/features/")) and not path.endswith("/index.md"):
             visible = {
                 n: "    " + line if nested else line

@@ -1550,3 +1550,12 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
             self.git("add", "Cargo.lock")
             self.git("commit", "-m", "copy")
             self.assertEqual(security.compare("HEAD^"), ({("Cargo.lock", "CVE-fixture", "demo@1"): 1}, 1))
+
+    def test_action_match_does_not_displace_timeout_matching(self):
+        import security
+        before, after = Path("before"), Path("after")
+        step = "  - uses: owner/action@v1\n    timeout-minutes: 2\n    with:\n      input: bad\n"
+        before.write_text("steps:\n" + step)
+        after.write_text("steps:\n" + step.replace("- uses:", "- name: run\n    uses:").replace("minutes: 2", "minutes: 3"))
+        self.assertEqual(security.matching_lines(before, after)[5], 6)
+        self.assertEqual(security.matching_lines(after, before)[6], 5)

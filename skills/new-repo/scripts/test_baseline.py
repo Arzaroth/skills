@@ -1473,3 +1473,31 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         for key in ("steps: # build", "steps:  ", "steps:\t# note"):
             after.write_text(before.read_text().replace("steps:", key))
             self.assertEqual(security.matching_lines(before, after)[3], 3)
+
+    def test_inline_tags_and_uri_autolinks_do_not_contribute_links(self):
+        text = 'See <span title="[example](missing.md)">[text](ok.md)</span> <https://example/[foo](bad.md)>'
+        self.assertEqual(list(brain.links("doc.md", text)), [(1, "ok.md")])
+        self.assertEqual(list(brain.links("doc.md", "[a](<file.md>)")), [(1, "file.md")])
+
+    def test_nonbreaking_space_does_not_open_an_html_block(self):
+        text = "<div\u00a0>\n[bad](missing.md)\n\n"
+        self.assertEqual(list(brain.links("doc.md", text)), [(2, "missing.md")])
+
+    def test_code_in_reference_labels_folds_case_only_for_lookup(self):
+        text = "[API][`Foo`]\n\n[`foo`]: API.md"
+        self.assertEqual(list(brain.links("doc.md", text)), [(1, "API.md")])
+
+    def test_document_read_error_includes_cause(self):
+        Path("invalid.md").write_bytes(b"\xff")
+        with self.assertRaisesRegex(SystemExit, "invalid.md: cannot read document: .*decode"):
+            brain.read_document("invalid.md")
+
+    def test_quoted_steps_preserve_id_matching(self):
+        import security
+        before, after = Path("before"), Path("after")
+        for key in ('"steps"', "'steps'"):
+            before.write_text(f"{key}: # job steps\n- run: bad\n")
+            after.write_text(f"{key}:\n- id: build\n  run: bad\n")
+            self.assertEqual(security.matching_lines(before, after)[2], 3)
+            before.write_text(after.read_text().replace("build", "other"))
+            self.assertNotIn(3, security.matching_lines(before, after))

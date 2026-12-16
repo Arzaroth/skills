@@ -116,6 +116,9 @@ code.
   rather than amending commits the reviewer has already read.
 - Run the project gate (typecheck / lint / test, whatever the repo uses) before
   pushing. A round that pushes a red build costs another full review cycle.
+- For projects using OCR, review the changed range against the previous head
+  before pushing. If automatic review consumes a shared slot, coordinate it
+  before the push. Follow the project policy for fix-only rounds.
 - Push once, at the end. Every push re-triggers the bots, so N pushes cost N
   review cycles out of the hourly quota.
 - Note the push time; `babysit-pr` passes it as `--after` so the next watch

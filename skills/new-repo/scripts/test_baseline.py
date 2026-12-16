@@ -914,8 +914,8 @@ class BaselineTests(unittest.TestCase):
         self.git("merge", "--no-ff", "--no-commit", "base", "side")
         Path("base").write_text("inherited\nresolution\n")
         Path("surrounded").write_text("new before\ninherited\nnew after\n")
-        self.git("mv", "old name", "new name")
-        with Path("new name").open("a") as out:
+        self.git("mv", "old name", "new\rname")
+        with Path("new\rname").open("a") as out:
             out.write("new line\n")
         Path("side").chmod(0o755)
         self.git("commit", "-am", "merge")
@@ -926,8 +926,8 @@ class BaselineTests(unittest.TestCase):
         self.assertFalse(security.introduced_by_merge(item))
         self.assertTrue(security.introduced_by_merge(dict(item, StartLine=2)))
         self.assertFalse(security.introduced_by_merge(dict(item, File="side")))
-        self.assertFalse(security.introduced_by_merge(dict(item, File="new name")))
-        self.assertTrue(security.introduced_by_merge(dict(item, File="new name", StartLine=6)))
+        self.assertFalse(security.introduced_by_merge(dict(item, File="new\rname")))
+        self.assertTrue(security.introduced_by_merge(dict(item, File="new\rname", StartLine=6)))
         self.git("config", "diff.interHunkContext", "1")
         self.assertFalse(security.introduced_by_merge(dict(item, File="surrounded", StartLine=2)))
         self.assertTrue(security.introduced_by_merge(dict(item, File="surrounded", StartLine=3)))
@@ -1301,6 +1301,7 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertCountEqual(brain.links("guide.md", text), [(4, "one.md"), (5, "two.md")])
 
     def test_workflow_scanners_ignore_checkout_configuration(self):
+        import json
         import security
         from unittest.mock import patch
         Path(".github/actionlint.yaml").write_text("invalid: config")
@@ -1322,10 +1323,14 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
             for name in ("caller.yml", "baseline.yml"):
                 path = Path(".github/workflows") / name
                 self.assertEqual((cwd / path).read_bytes(), path.read_bytes())
-            return subprocess.CompletedProcess(args, 0, b"[]")
+            issue = {"filepath": ".github/workflows/caller.yml", "line": 2, "column": 4,
+                     "kind": "workflow-call", "message": f"open {cwd.resolve()}/.github/workflows/missing.yml: missing"}
+            return subprocess.CompletedProcess(args, 1, json.dumps([issue]))
         with patch.object(subprocess, "run", side_effect=lint) as actionlint, \
                 patch.object(subprocess, "check_output", side_effect=[b"[]", b"{}"]) as scanners:
-            self.assertEqual(list(security.findings(self.root)), [])
+            self.assertEqual(list(security.findings(self.root)), [
+                (".github/workflows/caller.yml:2:4", "actionlint/workflow-call", "open .github/workflows/missing.yml: missing")
+            ])
         actionlint.assert_called_once()
         self.assertIn("--no-config", scanners.call_args_list[0].args[0])
 
@@ -1359,3 +1364,17 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         with patch.object(brain, "git", side_effect=["12345678", "Models.js\0", log]), contextlib.redirect_stdout(output):
             brain.audit({"brain/doc.md": ["Models.js"]})
         self.assertEqual(output.getvalue(), "")
+
+    def test_ordered_list_interruptions_in_code_spans(self):
+        for marker in ("2.", "23)", "0.", "0000000001."):
+            text = f"Text `Literal\n{marker} [Example](missing.md) `"
+            self.assertEqual(list(brain.links("guide.md", text)), [])
+        for marker in ("1.", "001)"):
+            text = f"Text `Literal\n{marker} [Example](missing.md) `"
+            self.assertEqual(list(brain.links("guide.md", text)), [(2, "missing.md")])
+
+    def test_inline_comment_in_list_quote(self):
+        text = "- > a <!-- b\n  > [x](ignored.md) --> [y](visible.md)"
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "visible.md")])
+        text = "- > a <!-- b\n  [x](visible.md) -->"
+        self.assertEqual(list(brain.links("guide.md", text)), [(2, "visible.md")])

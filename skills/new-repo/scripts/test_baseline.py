@@ -362,3 +362,29 @@ class BaselineTests(unittest.TestCase):
     def test_escaped_backtick_is_not_a_code_span(self):
         text = "Literal \\`\n[broken](missing.md) then `code`"
         self.assertEqual(list(brain.links("doc.md", text)), [(2, "missing.md")])
+
+    def test_octopus_merge_uses_first_parent_patches(self):
+        import security
+        from unittest.mock import patch
+        with patch.object(security, "git", return_value="abc") as git:
+            self.assertEqual(security.leak_history("base"), "--diff-merges=first-parent base..HEAD")
+            git.assert_called_once_with("rev-list", "--min-parents=3", "--max-count=1", "base..HEAD")
+
+    def test_repeated_step_insertions_preserve_existing_diagnostics(self):
+        import security
+        before, after = Path("before"), Path("after")
+        before.write_text("steps:\n  - name: Run\n    run: bad\n")
+        after.write_text("steps:\n  - name: Run\n    run: clean\n  - name: Run\n    run: bad\n")
+        self.assertEqual(security.matching_lines(before, after)[3], 5)
+
+    def test_fenced_code_cannot_join_a_split_source_link(self):
+        Path("brain/features").mkdir(parents=True)
+        Path("AGENTS.md").touch()
+        Path("brain/BRAIN.md").write_text("[Feature](features/example.md)")
+        doc = Path("brain/features/example.md")
+        doc.write_text("# Feature\n\n## Sources\n[Guide](\n```\ncode\n```\n../../AGENTS.md)")
+        errors = brain.validate({"AGENTS.md", "brain/BRAIN.md", str(doc)}, {str(doc): ["AGENTS.md"]})
+        self.assertIn(f"{doc} needs a source link", errors)
+        for boundary in ("---", "***", "===", "_ _ _"):
+            links = brain.links("doc.md", f"intro `\n{boundary}\n[bad](missing.md) `")
+            self.assertEqual(list(links), [(3, "missing.md")])

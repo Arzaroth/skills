@@ -597,6 +597,8 @@ class BaselineTests(unittest.TestCase):
                                ("# Feature `(Planned)`", False),
                                ('# [Feature](https://example.org "formerly (Planned) feature")', False),
                                ("# Feature **(Planned)**", True),
+                               ("# [Feature](https://a.org)[ (Planned)](https://b.org)", True),
+                               ("# Feature [(Planned)](https://a.org)[-only](https://b.org)", False),
                                ("# Feature [(Planned)](https://example.org)-only", False),
                                ("# Feature ![Roadmap [v2] (Planned) status][badge]", False),
                                ("# Feature ![Roadmap (Planned)](https://example.org/badge.svg)", False),

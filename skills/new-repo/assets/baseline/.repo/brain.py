@@ -27,25 +27,32 @@ def image_label(text, start):
     return (len(before) - len(before.rstrip("\\"))) % 2 == 0
 
 
-def destinations(line):
+def destinations(line, descriptions=None, definitions=None):
     cursor = 0
     labels = []
     for match in re.finditer(r"\\.|\[|\](?:\(\s*)?", line):
         if match.start() < cursor:
             continue
         if match[0] == "[":
-            labels.append(image_label(line, match.start()))
+            labels.append(match.start())
             continue
         if not match[0].startswith("]") or not labels:
             continue
-        image = labels.pop()
+        opening = labels.pop()
+        image = image_label(line, opening)
         if match[0] == "]":
+            if image and descriptions is not None and definitions:
+                ref = REFERENCE.match(line, match.end())
+                if ref and label(ref[1]) in definitions:
+                    descriptions.append((opening, match.start()))
             continue
         start = match.end()
         if line[start:start + 1] == "<":
             end = line.find(">", start)
             if end != -1 and "\n" not in line[start:end] and (tail := LINK_END.match(line, end + 1)):
                 cursor = tail.end()
+                if image and descriptions is not None:
+                    descriptions.append((opening, match.start()))
                 yield match.start(), cursor, unescape(line[start+1:end]), image
             continue
         depth = 0
@@ -63,6 +70,8 @@ def destinations(line):
             elif ch == ")" or ch.isspace():
                 if not depth and (tail := LINK_END.match(line, index)):
                     cursor = tail.end()
+                    if image and descriptions is not None:
+                        descriptions.append((opening, match.start()))
                     yield match.start(), cursor, unescape(line[start:index]), image
                 break
 
@@ -282,11 +291,14 @@ def link_targets(text, definition_lines=None):
     for number, body in sections:
         references = []
         cursor = 0
-        for start, end, target, image in destinations(body):
-            yield number + body.count("\n", 0, start), target, image
+        descriptions = []
+        inline = list(destinations(body, descriptions, definitions))
+        for start, end, target, image in inline:
+            hidden = image or any(left < start < right for left, right in descriptions)
+            yield number + body.count("\n", 0, start), target, hidden
             if definitions:
                 references.append(body[cursor:start + 2])
-                references.append("\n" * body.count("\n", start, end))
+                references.append(re.sub(r"[^\n]", " ", body[start + 2:end]))
                 cursor = end
         if definitions:
             references.append(body[cursor:])
@@ -294,7 +306,9 @@ def link_targets(text, definition_lines=None):
             for match in REFERENCE.finditer(body):
                 target = definitions.get(label(match[2] or match[1]))
                 if target:
-                    yield number + body.count("\n", 0, match.start()), target, image_label(body, match.start())
+                    start = match.start()
+                    hidden = image_label(body, start) or any(left < start < right for left, right in descriptions)
+                    yield number + body.count("\n", 0, start), target, hidden
 
 
 def links(path, text, definition_lines=None, images=None):

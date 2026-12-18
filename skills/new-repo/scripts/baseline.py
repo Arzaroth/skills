@@ -42,7 +42,7 @@ def sync(root, apply=False, adopt=False):
     changed = []
     conflicts = []
     for src in sorted(SOURCE.rglob("*")):
-        if not src.is_file() or "__pycache__" in src.parts:
+        if not src.is_file() or {"__pycache__", ".ruff_cache", ".pytest_cache"}.intersection(src.parts):
             continue
         name = str(src.relative_to(SOURCE)).removesuffix(".in")
         dest = root / name

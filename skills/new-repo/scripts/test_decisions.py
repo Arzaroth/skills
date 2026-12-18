@@ -359,3 +359,11 @@ class CoverageTests(Repo):
         (decisions.ROOT / "INDEX.md").write_text("Old guide")
         with self.assertRaisesRegex(ValueError, "Move the guide"):
             decisions.registry()
+
+    def test_fleet_runs_the_template_audit_in_each_checkout(self):
+        decisions.GUIDE.write_text("Guide")
+        self.assertEqual(fleet.decisions(Path.cwd()), [])
+        Path("extra.py").touch()
+        (failure,) = fleet.decisions(Path.cwd())
+        self.assertIn("extra.py", failure)
+        self.assertIn("Decision audit failed", failure)

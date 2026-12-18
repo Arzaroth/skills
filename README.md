@@ -38,6 +38,28 @@ The configurable skills read `~/.config/skills/<skill>/config.md`. Each ships a
 its config is missing. Keeping the config outside the skill directory means an
 `npx skills update` never overwrites it.
 
+## Shared repository checks
+
+The [new-repo template](skills/new-repo/assets/baseline/) owns shared checks
+and agent procedures. The [fleet inventory](fleet.json) records per-project
+tool versions. Change shared files in the template, run the skill tests, then
+preview each upgrade with `python3 skills/new-repo/scripts/baseline.py <repo>`.
+Review any local exceptions before applying. Keep the independent OCR pins
+under separate review.
+
+Run the following from this checkout with Python 3.11 or newer.
+
+```sh
+python3 skills/new-repo/scripts/fleet.py fleet.json --root ~/repos --installed ~/.agents/skills/new-repo
+python3 skills/new-repo/scripts/fleet.py fleet.json --remote
+```
+
+The [scheduled check](.github/workflows/fleet.yml) compares public default
+branches weekly. It reads Git objects without executing project code. A missing
+repository, stale manifest, changed mode or unexpected tool version fails the
+check. It never pushes changes. See [decision records](skills/new-repo/references/decisions.md)
+for how to document a version change and the reason for it.
+
 ## Credits
 
 [thermo-nuclear-code-quality-review](skills/thermo-nuclear-code-quality-review/)

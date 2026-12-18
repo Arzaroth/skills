@@ -7,12 +7,17 @@ For an authorized addition, extend both the deployed allowlist and the token's
 selected repositories. Grant only pull requests and commit statuses read/write
 plus mandatory metadata. Never register the private runner against a public repo.
 
-Run the private scan, then verify the next eligible PR has a single overview
+Verify the next eligible non-draft PR has a single overview
 comment, an `ocr-review` artifact for the exact head, an OCR completion status
 and inline discussions for actionable added lines. A new head invalidates
 approval. Owners, members and collaborators qualify automatically. For other
 authors a maintainer can approve one commit with a standalone comment containing
 `/open-code-review <full head SHA>`. Keep the overview useful without the preview.
+
+The two-attempt cap spans all pushes and dispatches. One initial review may
+be followed by one delta from the prior reviewed SHA. Approval cannot reset
+the cap. Rewritten or missing history stops automation. Later commits receive
+only the independent baseline check. Do not infer review from a baseline pass.
 
 Use the artifact for a code tour, behavioral impact, contract changes, checks
 and findings over time. Add stack-specific evidence when measured and useful,

@@ -10,6 +10,20 @@ reviewers and requested end state. Respect watch-only and `merge: never`.
 For a request to ship or merge, use the project's merge strategy. A request to
 watch alone authorizes observation. Never turn a review into a release.
 
+## Stop after two review rounds
+
+Freeze the user's scope, target repo and acceptance criteria at the start.
+Count distinct reviewed heads across sessions, including failed attempts.
+One initial review, one optional fix push, one final delta review. A user limit
+can lower this ceiling. Check existing reports before acting. Unknown history,
+a rewritten branch or missing prior SHA means stop. No reset on a new session,
+a rebase, a timer, or a new bot. Never fan fixes out to other PRs or projects.
+
+Use one OCR path. On enrolled repos use the hosted review only. Never request
+extra bot passes, resume paused reviews, rotate identities or buy credits.
+Notifications, walkthrough edits and check completions are observations.
+Do not start a new review, gate or agent in response to them.
+
 ## Before opening or updating
 
 - Use the actual target repository, especially for forks and mirrors. Confirm
@@ -36,24 +50,26 @@ tilde paths for command permissions.
 Use one watch per PR. Confirm the URL, branch, head and push time on wake.
 Discard stale verdicts. Read [bot verdicts](references/ai-reviewers.md) when
 needed. A walkthrough, silence, skipped review or unreadable result leaves
-review outstanding. On rate limits respect retry_at and recheck the queue.
+review outstanding. On a rate limit, report the window and stop.
 Investigate failed checks before rerunning. If the base moved, reconcile it
 without rewriting published review history unless authorized.
 
 ## Resolve and finish
 
-Use address-review-findings for one round, including outside-diff findings.
-Verify claims, fix confirmed issues in new layers, answer rejections with
-evidence and keep disputed human threads open. Rerun affected checks and OCR
-before the single coordinated push. Re-anchor the watch to the new head.
-Stop and report a genuine blocker or a round that makes no progress.
+Only an initial review with a verified in-scope regression warrants a fix.
+Use address-review-findings and its mandatory one-time reservation. Batch fixes,
+run the affected checks and required gate once on the final tree, push once.
+At the next review verify only newly introduced blockers in
+`git diff <last-reviewed-sha>..HEAD`. Never rerun the full review.
+Previous issues need direct verification. Silence does not resolve them.
 
-Honor an explicit max_rounds as a limit on fix rounds. At the limit, report
-remaining findings and any unreviewed commits. Follow an explicitly agreed
-fix-only merge policy. Never waive mandatory reviews, approvals or CI.
+Stop the watch at the cap, on repeated feedback, no material findings, or no
+progress. Report blockers, missing required checks and unreviewed changes.
+A final review never authorizes another automatic fix or push. Never waive
+required approvals or CI. If required checks still block delivery, hand back.
 
 Merge only an open, ready, current, conflict-free PR with green required checks,
 applicable reviews and human approvals, no unresolved threads or escalations
-and all outside-diff findings answered. Verify the forge's actual merge result.
+and all required feedback addressed. Verify the forge's actual merge result.
 For a handoff, stop your watch. Report the PR URL, head or merge SHA, checks,
 review coverage, fixes and outstanding decisions.

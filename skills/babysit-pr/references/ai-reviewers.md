@@ -65,7 +65,7 @@ requests is still a clean verdict.
 
 | Notice (`verdict.blocked`) | Marker | What to do |
 | --- | --- | --- |
-| `ratelimit` | `Review limit reached`, `rate limit` | do not ask again; wait for the stated window, or rotate |
+| `ratelimit` | `Review limit reached`, `rate limit` | do not ask again; report the window and stop |
 | `needsreq` | `Auto reviews are disabled` | ask explicitly; it will not start on its own |
 | `already` | `Already reviewed the last commit` | the head **is** reviewed: read the existing verdict |
 | `failed` | `Review failed` | the request was refused and nothing will report back |
@@ -127,26 +127,11 @@ useless for the outcome, because `success` covers "Review completed", "Review
 rate limited" and "Review skipped" alike. A status busy for over 30 minutes is a
 dead review (`STUCK_AFTER`), and a status that cannot be read never blocks.
 
-### Asking for a review
+### Observation only
 
-Reviewers review on push, so `prwatch.py` asks only as a fallback:
-
-- the first request goes out when nobody has asked and nothing has come back
-  `--trigger-after` seconds (default 300) after the push, or at once on
-  `needsreq` (CodeRabbit skips non-default bases: every stacked PR)
-- after a request, the next waits `--trigger-gap`
-- never while `inprogress`, `running`, the commit status is busy, `ratelimit`
-  (until its window ends), or `already` - `Verdict.may_trigger`
-- a request is a **human** comment, so it is counted from the comments
-  (`triggers_seen`): bot silence right after a request is not idleness
-- `--max-triggers` (default 4) is persisted per repo, PR and head under
-  `~/.claude/babysit-pr/state`, so re-armed watches share it and a new push earns
-  a fresh one. A misread terminal state once posted ~50 requests on one MR.
-  Refused requests still count against the quota. Never raise the cap to get
-  past a stuck PR; find out why the state is unreadable.
-
-`@coderabbitai review` asks for an incremental review, `@coderabbitai full
-review` re-reads the whole diff.
+The watcher never posts a review request. A pause, rate limit, skipped review,
+unreadable result or missing verdict is a handoff. Never run a full review as
+a fallback. Use only a verified delta for the final review.
 
 ### The watcher must not react to its own requests
 
@@ -166,18 +151,8 @@ So `classify` scans every bot comment, anchors the window to that comment's own
 timestamp, and exposes `retry_at` / `retry_in`. **Never truncate a reviewer
 comment before matching it.**
 
-Once the window has passed, the old notice is still the newest comment but says
-nothing about the quota (`Verdict.limit_lapsed`): it blames nobody and is
-answered with exactly one request. If nothing states a window, report it as
-unknown; never assume an hour.
-
-**The allowance is per account.** With `--rotate`, `prwatch.py` records a limit
-against the identity that hit it, for the stated window, and switches to one
-with quota left without waiting out the gap: it is a different allowance. One
-notice is answered once (`Verdict.blocked_id`). A watch never starts on an
-account it knows is spent. Rotate for **requests only**, never for approving or
-merging: that would forge a reviewer's identity on the record. See `forges.md`
-for the credentials file.
+Report the stated window and stop. A lapsed notice grants no authority to
+retry, rotate credentials or resume review.
 
 **Never buy your way past a rate limit.** A rate-limited CodeRabbit offers
 `@coderabbitai review --use-credits`, which bills. `forge.post_guard` refuses

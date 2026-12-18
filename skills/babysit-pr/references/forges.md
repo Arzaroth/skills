@@ -41,9 +41,10 @@ the current checkout and take no PR, so they need no address.
 if the PR's head branch is not `B`. The repo can be right while the number is
 stale - a restack, a closed-and-reopened PR, a number copied from an earlier run.
 
-The trigger budget lives in `~/.claude/babysit-pr/state` (`BABYSIT_STATE`), not
-in git config, because git config follows the working directory rather than the
-repo being watched.
+The watcher is observation-only. The first automatic fix batch requires
+`claim_fix.py <host/owner/repo> <pr> <reviewed-sha> "<original goal>"`.
+The permanent per-PR reservation lives in `~/.claude/babysit-pr/fix-batches`.
+A new push or watch cannot renew it.
 
 ## Commands
 
@@ -145,36 +146,10 @@ degrades to normal behaviour instead of failing. The counter and the quota state
 live in `~/.claude/babysit-pr/state` (`BABYSIT_STATE`), not in git config, which
 would follow the working directory rather than the host.
 
-### A rate limit belongs to an account, not to a PR
+### Review limits
 
-CodeRabbit's quota is per user and hourly, so "Review limit reached" is a fact
-about whoever asked. `prwatch.py` records it against that identity, keyed by host
-and account with the reviewer's own stated window as the expiry (`limited_until`,
-one hour when it does not say). Two things follow when the watch runs with `--rotate`:
-
-- **Moving to an account with quota left is not a repeat nudge**, so it does not
-  wait out `--trigger-gap`. The gap stops us asking the *same* account twice; a
-  different account's allowance is untouched. One notice is answered once
-  (`Verdict.blocked_id`) - it stays the newest bot comment for the whole window,
-  and reacting on every poll would walk through every credential in minutes.
-- **A watch never starts on an account it knows is spent.** `avoid_limited()`
-  steps off it before the first trigger, and rotation skips spent slots rather
-  than visiting them in order. Asking as an account that said "review limit
-  reached" ten minutes ago buys nothing and the trigger slot is gone either way.
-
-`--max-triggers` still binds. Rotation multiplies the quota, not the number of
-comments on the PR. When every account is spent there is nothing to switch to,
-and the answer is to wait out the stated window.
-
-### What rotation is and is not for
-
-Rotation exists because CodeRabbit's review quota is per user, so triggering as
-different accounts your organisation holds seats for multiplies the usable
-allowance.
-
-**Trigger only.** Never `--as` or `--rotate` a `merge`, an approval, or anything
-that carries authorship weight. That is not a quota workaround, it is forging a
-reviewer's identity on the record.
+Do not use the manual trigger or credential controls during automated review.
+Report limits and hand back. Never change identity for approval or merge.
 
 ## Forge quirks worth remembering
 

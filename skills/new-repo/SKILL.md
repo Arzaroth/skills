@@ -27,6 +27,25 @@ For conflicts, preview with `--adopt`, inspect every affected file, then apply
 with both flags only after reconciling local changes. Keep project-specific
 checks and release policy local. Review the diff and run the project's gate.
 
+## Keep projects aligned
+
+The tracked template in the skills repository owns managed files. Edit it once,
+test it, then update the installed skill and sync each approved worktree.
+Use the [decision format](references/decisions.md) for every new rule. Before
+enabling the checks, seed the register from verified history, link its index
+from brain/BRAIN.md and add the decision instructions to AGENTS.md.
+Run `python3 .repo/decisions.py index`. Keep historical ADRs and OpenSpec links.
+
+For a fleet with an inventory, compare the installed copy, project files and
+tool versions from the skills checkout with
+`python3 skills/new-repo/scripts/fleet.py fleet.json --root ~/repos --installed ~/.agents/skills/new-repo`.
+Add `--worktree chore/repo-baseline` for the rollout branches. Use `--remote`
+instead of `--root` for a read-only check of public default branches.
+Register new projects and intentional tool pins in the inventory after review.
+The local manifest verifies one installed version. The scheduled fleet check
+also catches an intact but outdated version. Never overwrite local exceptions
+or regenerate independent trust pins just to clear a failing check.
+
 ## New projects
 
 Confirm the design, available name on the configured hosts and registries,
@@ -45,6 +64,7 @@ per branch.
 3. Create project-owned files as described below. Install the bundled files
    with `python3 scripts/baseline.py <repo> --apply`. Review the generated
    GitHub workflow against the configured CI host, runner and trust boundary.
+   Create the first decision records and generate their index before checking.
 4. Write README, ROADMAP, TODO, CHANGELOG with Unreleased and the root SVG
    icon. Follow the configured roadmap format and get the icon approved.
 5. Check links and run the local checks. Before origin exists use
@@ -66,7 +86,7 @@ per branch.
   environment, target repository, reviewer policy, merge strategy and release
   constraints. The managed CLAUDE.md imports it.
 - Write brain/BRAIN.md as a question index. Link architecture, features,
-  decisions and glossary. Link every page from the index tree. End each
+  the [decision register](references/decisions.md) and glossary. Link every page from the index tree. End each
   architecture and feature leaf with `## Sources` linking real tracked files.
   Mark planned leaves with `(Planned)` in the title and cite their milestone.
   For a versioned cross-project contract, consider OpenSpec and link the
@@ -83,7 +103,8 @@ per branch.
   feature-treatment and release into `.agents/skills/` with relative symlinks.
   Where the host forbids symlinks, use short Markdown entry points that link
   to the canonical skill. Omarchy validates the entire plugin tree.
-  Keep OCR ahead of any automatic PR review and respect shared review slots.
+  Use hosted OCR only where enrolled. Otherwise use one approved local review.
+  Allow one fix batch and one delta review at most. Respect shared slots.
 - For personal GitHub repositories, follow [PR review artifacts](references/review.md).
   Record whether the private OCR publisher covers the repo. Verify enrollment
   before promising automatic reviews. Keep credentials outside public workflows.

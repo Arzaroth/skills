@@ -235,7 +235,7 @@ class DecisionTests(unittest.TestCase):
         self.assertNotIn(".repo/scan", files)
 
     def test_missing_legacy_and_deleted_records_fail(self):
-        decisions.LEGACY.write_text("Old design")
+        decisions.LEGACY.write_text("### 0007 Old design\n")
         self.commit("archive")
         self.doc.unlink()
         (decisions.ROOT / "DEC-0102-next.md").write_text(record("0102"))
@@ -244,7 +244,7 @@ class DecisionTests(unittest.TestCase):
             decisions.check_range(decisions.registry(), "HEAD^")
         decisions.LEGACY.unlink()
         self.commit("discard history")
-        with self.assertRaisesRegex(ValueError, "Keep historical"):
+        with self.assertRaisesRegex(ValueError, "Migrate"):
             decisions.check_range(decisions.registry(), "HEAD^")
 
     def test_missing_tool_config_preserves_the_file_comparison(self):

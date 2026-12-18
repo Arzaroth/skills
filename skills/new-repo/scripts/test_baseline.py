@@ -333,7 +333,7 @@ class BaselineTests(unittest.TestCase):
             with patch.object(sys, "argv", ["security.py", *args]), patch.object(
                 security, "git", side_effect=["", "false", "base", ""]
             ), patch.object(security, "compare", return_value=(collections.Counter(), 0)), patch.object(
-                subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"[]")
+                subprocess, "run", side_effect=[subprocess.CompletedProcess([], 0, data) for data in (b"[]", b'{"results":[]}')]
             ) as run, contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as result:
                 security.main()
             self.assertEqual(result.exception.code, 0)
@@ -994,7 +994,7 @@ class BaselineTests(unittest.TestCase):
         def snapshot(ref, root):
             (root / path).parent.mkdir(parents=True)
             (root / path).write_text(workflow if ref == "base" else head)
-        def findings(root, current=None, renames=None):
+        def findings(root, current=None, renames=None, locations=None):
             diagnostics = [
                 dict(filepath=path, line=i, column=9, kind="expression", message="invalid")
                 for i, line in enumerate((root / path).read_text().splitlines(), 1) if "if: bad" in line
@@ -1265,6 +1265,7 @@ class BaselineTests(unittest.TestCase):
             "mise": 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"',
             "betterleaks": "echo '[]'",
             "semgrep": """
+echo '{"results":[]}'
 if [ "$SCENARIO" = failed ]; then exit 2; fi
 if [ "$SCENARIO" = excluded ] && [ -f .semgrepignore ] && grep -qx fixture sample.py; then
     case " $* " in *" --x-ignore-semgrepignore-files "*) exit 1 ;; esac

@@ -355,6 +355,18 @@ class CoverageTests(Repo):
         with self.assertRaisesRegex(ValueError, "Update guidance"):
             self.run_main("check")
 
+    def test_guidance_check_reads_source_but_not_managed_or_binary_files(self):
+        Path("src").mkdir()
+        Path("src/sync.rs").write_text("// The why is in brain/decisions.md.\n")
+        Path("src/logo.png").write_bytes(b"\x89PNG\0brain/decisions.md")
+        Path(".repo").mkdir(exist_ok=True)
+        Path(".repo/tool.py").write_text('LEGACY = "brain/decisions.md"\n')
+        Path(".repo/baseline.json").write_text('{"files": {".repo/tool.py": "x"}}')
+        self.assertEqual(
+            decisions.stale_guidance(decisions.workspace()),
+            ["src/sync.rs:1 sends readers to brain/decisions.md"],
+        )
+
     def test_retired_index_must_move(self):
         (decisions.ROOT / "INDEX.md").write_text("Old guide")
         with self.assertRaisesRegex(ValueError, "Move the guide"):

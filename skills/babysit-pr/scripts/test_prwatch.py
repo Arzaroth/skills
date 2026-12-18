@@ -1061,6 +1061,29 @@ class TestOneSnapshot(unittest.TestCase):
         self.assertIn("verdict=still_waiting", line)
 
 
+class TestReviewLimits(unittest.TestCase):
+    def test_cli_never_requests_reviews(self):
+        with mock.patch.object(prwatch, "detect", return_value=FakeForge([OPEN])), \
+             mock.patch.object(prwatch, "take_over"), mock.patch.object(prwatch, "watch") as watch, \
+             mock.patch("sys.stderr"):
+            self.assertEqual(main(["1", "--repo", "o/r", "--max-triggers", "20"]), 0)
+            self.assertTrue(watch.call_args.args[0].no_trigger)
+            self.assertEqual(main(["1", "--repo", "o/r", "--rotate"]), 64)
+            watch.assert_called_once()
+
+    def test_one_fix_batch_across_heads_and_sessions(self):
+        from claim_fix import claim
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as home:
+            directory = Path(home)
+            self.assertTrue(claim("github.com/O/R", 1, "a"*40, "original", directory))
+            self.assertFalse(claim("github.com/o/r.git", 1, "b"*40, "new", directory))
+            self.assertTrue(claim("github.com/o/r", 2, "a"*40, "original", directory))
+            with self.assertRaises(ValueError):
+                claim("o/r", 1, "a"*40, "original", directory)
+
+
 class TestArgGuards(unittest.TestCase):
     def test_the_default_watch_ends_before_the_monitor_kills_it(self):
         """Monitor caps a watch at 30 minutes; a watch killed by the cap reports

@@ -19,16 +19,8 @@ usage: prwatch.py <pr> --repo SLUG [options]
   --after ISO8601     only trust reviewer output newer than this. Set it to when
                       you last pushed; without it a verdict cannot be anchored to
                       your head and the result carries stale_risk=1.
-  --trigger-after SEC ask for a review only if none was asked for and none came
-                      back this long after the push (default 300): reviewers
-                      review on push, so asking is the fallback
-  --max-triggers N    hard cap on review requests (default 4)
-  --trigger-gap SEC   min seconds between triggers (default 180)
-  --no-trigger        observe only, never post
-  --rotate            rotate credentials across triggers (per-user quotas): a
-                      reviewer rate limit is recorded against the account that
-                      hit it, and the watch steps to one with quota left. Off by
-                      default; every request then goes out as the user.
+  --no-trigger        the CLI always observes only. Legacy trigger timing and
+                      budget flags cannot enable posting. Rotation is refused.
   --ignore A,B        logins whose comments are not "human activity"
 
 Verdicts: merged | review_done actionable=N [outside=M] | review_skipped reason=R
@@ -480,6 +472,10 @@ def main(argv=None):
         print("prwatch: --max-triggers 0 means 'give up immediately'; "
               "use --no-trigger to observe without posting", file=sys.stderr)
         return 64
+    if args.rotate:
+        print("prwatch: observation only, credential rotation disabled", file=sys.stderr)
+        return 64
+    args.no_trigger = True
     try:
         f = detect(args.repo)
         require_address(args.repo, f"#{args.pr} is the PR this watch decides is done", f)

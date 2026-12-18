@@ -18,13 +18,19 @@ Link that specification and its tests from the decision that explains why.
 
 ## Record format
 
-Create one Markdown file per decision, for example
-`brain/decisions/DEC-0103-cache-expiry.md`. Pick an unused number above the
-existing numbers. Use one paragraph per field and one line per paragraph.
+Run `mise run decision new cache-expiry` for a Rule or append `--adr` for an ADR.
+It creates a file such as `brain/decisions/DEC-20261218-a3f8c2-cache-expiry.md`.
+The ID combines the UTC creation date with six random lowercase hex digits.
+Independent branches need no shared counter. Preserve the filename and ID after
+landing, including older numbered IDs. If a collision is detected before landing,
+generate a fresh record on your branch and update its references.
+
+Set **When** to the actual decision date, even when backfilling history.
+Use one paragraph per field and one line per paragraph.
 The following example illustrates the format. Replace the illustrative data.
 
 ```markdown
-# DEC-0103 Expire inactive sessions
+# DEC-20261218-a3f8c2 Expire inactive sessions
 
 **Kind** Rule
 
@@ -62,15 +68,15 @@ record. Separate multiple IDs with spaces. Never recycle an ID.
 
 ## Checks
 
-1. Link the generated index from the
-   project brain using `[Decisions](decisions/INDEX.md)`. Generate it with
-   `python3 .repo/decisions.py index`. Look up a path, symbol or phrase with
-   `mise run why -- <query>`.
+1. Link `[Decisions](decisions/INDEX.md)` from the project brain. The managed
+   guide links to the directory. Leave it unchanged when adding records.
+   Run `mise run decision index` for a live list sorted by **When**, or use
+   `mise run why -- <query>` for a path, symbol, ID or phrase.
 2. Run `python3 .repo/decisions.py check`. On committed changes check the target
    branch with `python3 .repo/decisions.py check --base origin/master`.
 3. Every changed file except narrative Markdown and the impact map must appear
    in a new or edited active decision, or have a matching explanation in a
-   commit body. Use `Decision: DEC-0103` for files already cited by that record.
+   commit body. Use `Decision: DEC-20261218-a3f8c2` for files already cited by that record.
    For a change that preserves the rule, write
    `Decision-unchanged: src/session.rs | Rename only, same cutoff and clock`.
    Use one trailer per file. A later edit to that file needs fresh evidence.

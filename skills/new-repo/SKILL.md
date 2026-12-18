@@ -34,7 +34,8 @@ test it, then update the installed skill and sync each approved worktree.
 Use the [decision format](references/decisions.md) for every new rule. Before
 enabling the checks, seed the register from verified history, link its index
 from brain/BRAIN.md and add the decision instructions to AGENTS.md.
-Run `python3 .repo/decisions.py index`. Keep historical ADRs and OpenSpec links.
+Use `mise run decision new <slug>` or append `--adr`. Preserve historical IDs and
+OpenSpec links. Use `mise run decision index` to list decisions without editing the index.
 
 For a fleet with an inventory, compare the installed copy, project files and
 tool versions from the skills checkout with
@@ -64,7 +65,7 @@ per branch.
 3. Create project-owned files as described below. Install the bundled files
    with `python3 scripts/baseline.py <repo> --apply`. Review the generated
    GitHub workflow against the configured CI host, runner and trust boundary.
-   Create the first decision records and generate their index before checking.
+   Complete the first decision records before checking.
 4. Write README, ROADMAP, TODO, CHANGELOG with Unreleased and the root SVG
    icon. Follow the configured roadmap format and get the icon approved.
 5. Check links and run the local checks. Before origin exists use

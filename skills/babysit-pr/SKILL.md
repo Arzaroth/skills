@@ -27,7 +27,7 @@ Do not start a new review, gate or agent in response to them.
 ## Before opening or updating
 
 - For delivery, update affected tests, brain pages, decision records and
-  public docs. Regenerate the decision index. Use the project's check while
+  public docs. Use the project's check while
   editing. Run `BASE_REF=<target> mise run gate` once on the final committed
   tree where provided. Check `git diff --name-only <target>..HEAD | wc -l`
   against the 149-file cap and preserve layered commits.

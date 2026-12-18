@@ -1907,3 +1907,72 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
                 self.assertNotIn(6, security.matching_lines(before, after))
                 after.write_text(workflow("flagged", "edited"))
                 self.assertEqual(security.matching_lines(before, after)[6], 6)
+
+    def test_explicit_step_ids_with_spaces_are_distinct(self):
+        import security
+        before, after = Path("before"), Path("after")
+        for field in ("id ", "'id' ", '"id"\t'):
+            text = f"jobs:\n  main:\n    steps:\n      - {field}: a\n        uses: owner/action@v1\n"
+            before.write_text(text)
+            after.write_text(text.replace(": a\n", ": b\n"))
+            self.assertNotIn(5, security.matching_lines(before, after))
+
+    def test_named_script_and_indented_job_retain_diagnostics(self):
+        import security
+        before, after = Path("before"), Path("after")
+        prefix = "jobs:\n  main:\n    runs-on: ubuntu-latest\n    steps:\n"
+        script = "      - run: |\n          echo bad\n"
+        before.write_text(prefix + script)
+        after.write_text(prefix + script.replace("- run", "- name: Demo\n        run"))
+        self.assertEqual(security.matching_lines(before, after)[6], 7)
+        self.assertEqual(security.matching_lines(after, before)[7], 6)
+        before.write_text(prefix + "      - run: echo bad\n")
+        after.write_text(before.read_text().replace("\n    ", "\n      "))
+        self.assertEqual(security.matching_lines(before, after)[5], 5)
+        after.write_text(after.read_text().replace("main:", "other:"))
+        self.assertNotIn(5, security.matching_lines(before, after))
+
+    def test_semgrep_reports_metadata_only(self):
+        import security
+        import json
+        result = {"check_id": "bad-tls", "path": "app.py", "start": {"line": 2, "col": 9},
+                  "extra": {"lines": "PRIVATE_LITERAL"}}
+        for status in (0, 1, 2):
+            report = subprocess.CompletedProcess([], status, json.dumps({"results": [result]}), "PRIVATE_LITERAL")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertTrue(security.semgrep_report(report))
+            self.assertIn('app.py":2:9', out.getvalue())
+            self.assertIn('bad-tls', out.getvalue())
+            self.assertNotIn("PRIVATE_LITERAL", out.getvalue())
+        with self.assertRaisesRegex(SystemExit, "Invalid Semgrep output"):
+            security.semgrep_report(subprocess.CompletedProcess([], 0, b"bad"))
+
+    def test_zizmor_reports_one_based_occurrences(self):
+        import security
+        from unittest.mock import patch
+        import json
+        path = ".github/workflows/test.yml"
+        def snapshot(ref, root):
+            (root / path).parent.mkdir(parents=True)
+            (root / path).write_text("a\nb\nc\n")
+        def finding(row):
+            return {"ident": "unsafe", "locations": [{
+                "symbolic": {"kind": "Primary", "route": {"route": []}, "key": {"Local": {"verbatim_path": path}}},
+                "concrete": {"feature": "same", "location": {"start_point": {"row": row, "column": 4}}},
+            }]}
+        with patch.object(security, "snapshot", snapshot), patch.object(
+            security, "git_renames", return_value=[]
+        ), patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"[]")), patch.object(
+            subprocess, "check_output", side_effect=[b"[]", b"{}", json.dumps([finding(1), finding(2)]), b"{}"]
+        ):
+            added, existing = security.compare("base")
+            self.assertEqual(existing, 0)
+            self.assertEqual({key[0] for key in added}, {path + ":2:5", path + ":3:5"})
+
+    def test_scanner_cache_uses_the_wrapper_pins_and_only_trusted_writes(self):
+        workflow = Path(".github/workflows/baseline.yml").read_text()
+        tools = Path(".repo/scan").read_text().split("exec mise x ")[1].split(" -- ")[0]
+        self.assertIn("install: true\n", workflow)
+        self.assertIn(f"install_args: {tools}\n", workflow)
+        self.assertIn("hashFiles('.repo/scan')", workflow)
+        self.assertIn("cache_save: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}", workflow)

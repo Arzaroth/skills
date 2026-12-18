@@ -92,7 +92,8 @@ has no record, and refuses invented numbers.
    branch with `python3 .repo/decisions.py check --base origin/master`.
 3. Every tracked file except narrative Markdown and the impact map must be
    cited by an active record. A new file therefore needs a record that names it
-   or a pattern that already matches it. Guidance may not point at
+   or a pattern that already matches it. No tracked text file outside the
+   managed baseline and changelogs may point at
    `brain/decisions.md` or `brain/decisions/INDEX.md`, or use a `DEC-NNNN`
    placeholder.
 4. Every changed file except narrative Markdown and the impact map must appear

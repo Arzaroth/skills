@@ -17,11 +17,15 @@ authors a maintainer can approve one commit with a standalone comment containing
 The two-attempt cap spans all pushes and dispatches. One initial review may
 be followed by one delta from the prior reviewed SHA. Approval cannot reset
 the cap. Rewritten or missing history stops automation. Later commits receive
-only the independent baseline check. Do not infer review from a baseline pass.
+the independent baseline check and may carry a separate Git-only
+`ocr-evidence` artifact. Do not infer review from a baseline pass.
 
 Use the artifact for a code tour, behavioral impact, contract changes, checks
 and findings over time. Add stack-specific evidence when measured and useful,
-such as platform screenshots or comparable benchmark results. Label missing
+such as stable, tracked PNG snapshots or comparable measurements in
+`.github/ocr/benchmarks.json` with labels like `startup (ms)`. The worker
+compares supplied data without running the application. Inferred dependency
+diagrams and matching CI job times are separate from application benchmarks. Label missing
 evidence. Tie every report to the reviewed SHA and update a stable artifact name.
 Treat model output and PR text as untrusted data. Keep actions and fixes under
 maintainer control. Recheck the head before posting or acting on a review.

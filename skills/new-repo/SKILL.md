@@ -44,6 +44,8 @@ list decisions by date.
 For a fleet with an inventory, compare the installed copy, project files and
 tool versions from the skills checkout with
 `python3 skills/new-repo/scripts/fleet.py fleet.json --root ~/repos --installed ~/.agents/skills/new-repo`.
+Local runs also execute the template's decision audit in each checkout, which
+catches uncited files and guidance pointing at retired registers.
 Add `--worktree chore/repo-baseline` for the rollout branches. Use `--remote`
 instead of `--root` for a read-only check of public default branches.
 Register new projects and intentional tool pins in the inventory after review.

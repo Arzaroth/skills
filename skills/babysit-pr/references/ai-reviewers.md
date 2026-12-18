@@ -1,5 +1,19 @@
 # AI reviewers: how to know when one is actually done
 
+## Hosted OCR
+
+Read the current head, commit statuses and PR comments using the host tools.
+The fallback is `python3 ~/.claude/skills/babysit-pr/scripts/ocr.py Arzaroth/REPO NUMBER --publisher 'arzaroth-ocr[bot]'`.
+The reader verifies the publisher, full head marker, scope and counts. Exit
+0 means no findings in the stated scope, 1 means findings and 2 means
+incomplete evidence. Treat any execution failure as incomplete. Review
+the artifact, exclusions, threads and unresolved prior findings separately.
+Check the previous SHA and attempt history before acting. A successful
+status means publication succeeded, even when findings remain. Never ask
+for a replacement review if the status is missing or stale.
+
+## CodeRabbit
+
 Everything here was observed in production. The machine-readable half is
 `scripts/classify.py`, and every rule below is pinned by a case in
 `scripts/test_classify.py`. Change all three together, test first.

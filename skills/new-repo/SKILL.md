@@ -99,12 +99,18 @@ per branch.
 - Provide executable `.repo/lint` and `.repo/test` for the stack. The first
   checks formatting, types and lints. The second runs tests and coverage.
   Document prerequisites. Keep platform-only checks in CI.
-- Write the project-specific `.claude/skills/release/SKILL.md`. Link brain,
-  feature-treatment and release into `.agents/skills/` with relative symlinks.
+- Write the project-specific `.claude/skills/release/SKILL.md`. Link brain
+  and release into `.agents/skills/` with relative symlinks.
   Where the host forbids symlinks, use short Markdown entry points that link
   to the canonical skill. Omarchy validates the entire plugin tree.
   Use hosted OCR only where enrolled. Otherwise use one approved local review.
   Allow one fix batch and one delta review at most. Respect shared slots.
+- Use the shared babysit-pr skill for branch preparation and PR delivery.
+  Retire the duplicate feature-treatment skill and alias on migration after
+  checking for local edits. Keep the project gate and review limits in AGENTS.md.
+- Add a project-owned `.repo/scenario.py` for repeatable PR measurements and
+  synthetic UI captures. Test both sides of the comparison. See the
+  [workload contract](references/review.md). Never invent UI for a library.
 - For personal GitHub repositories, follow [PR review artifacts](references/review.md).
   Record whether the private OCR publisher covers the repo. Verify enrollment
   before promising automatic reviews. Keep credentials outside public workflows.

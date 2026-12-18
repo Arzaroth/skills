@@ -1,15 +1,15 @@
 # GitHub review artifacts
 
 For the configured personal GitHub account, check the private OCR controller's
-repository allowlist and publisher token selection. The controller reads public
+repository allowlist and GitHub App installation. The controller reads public
 Git objects. Keep private projects and other owners out of this deployment.
-For an authorized addition, extend both the deployed allowlist and the token's
+For an authorized addition, extend both the deployed allowlist and the app's
 selected repositories. Grant only pull requests and commit statuses read/write
-plus mandatory metadata. Never register the private runner against a public repo.
+plus Actions read and mandatory metadata. Never register the private runner against a public repo.
 
 Verify the next eligible non-draft PR has a single overview
 comment, an `ocr-review` artifact for the exact head, an OCR completion status
-and inline discussions for actionable added lines. A new head invalidates
+and inline discussions for actionable added lines. The app publishes as `arzaroth-ocr[bot]`. Drafts skip model work except for explicit maintainer approval of that exact head. A new head invalidates
 approval. Owners, members and collaborators qualify automatically. For other
 authors a maintainer can approve one commit with a standalone comment containing
 `/open-code-review <full head SHA>`. Keep the overview useful without the preview.
@@ -41,3 +41,28 @@ workflow edits against explicit IDs, multiline steps and job reindentation.
 Only default-branch audits populate the tool cache. PRs may restore it.
 Keep the install arguments aligned with the scan wrapper. The pinned mise
 action saves its tool cache only when installation is enabled.
+
+## Workload contract
+
+The maintainer requested automatic comparisons on 2026-12-18. Codex chose
+read-only pull_request jobs on disposable hosted runners to keep PR code
+away from the publisher, credentials and model budget. Use fixed inputs
+and the same head harness for both Git snapshots. Do not mount personal
+config, record a real desktop, contact providers or include secrets.
+
+In `.repo/scenario.py` declare PATHS (tuple of source prefixes), NODE (bool),
+WORKLOAD (label including startup costs) and SCENE (label or None). Define
+install() for CI dependencies, prepare(root) for an untimed build returning
+a fixed argv, and capture(root) returning a PNG path for visual projects.
+Use the shared evidence helpers and store fixtures under `.repo/scenes/`.
+Optional RUST selects an exact offline test on Rust-only changes. Missing
+adapters and unrelated changes skip collection. Never interpret a skip as
+a comparison. Validate with BASE and HEAD set to fetched commits and
+`python3 -B .repo/evidence.py compare` on an isolated Linux runner.
+
+The report pairs one warm-up and eleven alternating measurements per
+revision. It shows median and nearest-rank p95 elapsed time, peak RSS and
+a pixel mask for equal viewports. These numbers include process overhead.
+Report variance as advisory. A failed workload fails collection.
+The private publisher validates the Actions archive and both SHAs before
+updating ci-comparison. It never runs uploaded code or accepts HTML.

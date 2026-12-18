@@ -1,0 +1,57 @@
+import unittest
+from ocr import verdict
+
+
+class Hosted(unittest.TestCase):
+    def setUp(self):
+        self.head = "b" * 40
+        self.login = "review[bot]"
+        self.status = dict(
+            context="OCR / review",
+            creator=dict(login=self.login),
+            state="success",
+            description="No findings reported · 3 reviewed · 1 excluded · 0 findings",
+        )
+        self.comment = dict(
+            user=dict(login=self.login),
+            body=f"""<!-- ocr-v1 app 3 {self.head} -->
+Initial review · One follow-up available on new commits.
+### Open Code Review · No findings reported
+`{self.head[:12]}` · 3 reviewed · 1 excluded
+0 new · 0 recurring · 0 no longer reported""",
+        )
+
+    def read(self):
+        return verdict(
+            "owner/app", 3, self.head, [self.status], [self.comment], self.login
+        )
+
+    def test_exact_publisher_and_head(self):
+        self.assertEqual(self.read(), "clear")
+        self.comment["user"]["login"] = "stranger"
+        self.assertEqual(self.read(), "incomplete")
+        self.comment["user"]["login"] = self.login
+        self.head = "c" * 40
+        self.assertEqual(self.read(), "incomplete")
+
+    def test_status_alone_or_baseline_never_clears(self):
+        self.status["context"] = "OCR / baseline"
+        self.assertEqual(self.read(), "incomplete")
+        self.status["context"] = "OCR / review"
+        self.status["state"] = "error"
+        self.assertEqual(self.read(), "incomplete")
+
+    def test_delta_findings(self):
+        title = "New blockers in follow-up"
+        self.comment["body"] = (
+            self.comment["body"]
+            .replace(
+                "Initial review · One follow-up available on new commits.",
+                f"Final review (2/2) · aaaaaaaaaaaa..{self.head[:12]} only. Earlier findings were not rechecked.",
+            )
+            .replace("No findings reported", title)
+            .replace("0 new", "1 new")
+        )
+        self.assertEqual(self.read(), "incomplete")
+        self.status["description"] = f"{title} · 3 reviewed · 1 excluded · 1 findings"
+        self.assertEqual(self.read(), "delta-findings")

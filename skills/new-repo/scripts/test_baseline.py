@@ -56,6 +56,25 @@ class BaselineTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             baseline.sync(self.root, apply=True, adopt=True)
 
+    def brain_index(self, links=""):
+        Path("brain/BRAIN.md").write_text("[Decisions](/brain/decisions/INDEX.md)\n" + links)
+
+    def test_decision_directory_only_reaches_record_files(self):
+        self.brain_index()
+        Path("AGENTS.md").touch()
+        record = Path("brain/decisions/DEC-20261218-a3f8c2-sample.md")
+        record.write_text("[bad](missing.md)")
+        Path("brain/decisions/other.md").touch()
+        files = {str(f) for f in Path(".").rglob("*.md")}
+        errors = brain.validate(files, {"brain/BRAIN.md": ["AGENTS.md"]})
+        self.assertCountEqual(errors, [
+            f"{record}:1 missing brain/decisions/missing.md",
+            "Unreachable from brain/BRAIN.md: brain/decisions/other.md",
+        ])
+        Path("brain/BRAIN.md").write_text("Index")
+        errors = brain.validate(files, {"brain/BRAIN.md": ["AGENTS.md"]})
+        self.assertIn(f"Unreachable from brain/BRAIN.md: {record}", errors)
+
     def test_links_skip_examples(self):
         text = "[`lib`](../src/lib.rs#test)\n```md\n[x](gone)\n```\n`[y](gone)`"
         self.assertEqual(list(brain.links("brain/doc.md", text)), [(1, "src/lib.rs")])
@@ -82,9 +101,8 @@ class BaselineTests(unittest.TestCase):
         def git(*args):
             subprocess.run(["git", *args], check=True, capture_output=True)
         git("init", "-q")
-        Path("brain").mkdir()
         Path("AGENTS.md").touch()
-        Path("brain/BRAIN.md").write_text("[a](a.md)")
+        self.brain_index("[a](a.md)")
         Path("brain/a.md").touch()
         Path("api.rs").touch()
         mapping = Path("brain/impact.json")
@@ -342,9 +360,8 @@ class BaselineTests(unittest.TestCase):
 
     def test_document_inputs_must_resolve_inside_the_checkout(self):
         self.git("init", "-q")
-        Path("brain").mkdir()
         Path("AGENTS.md").symlink_to("source.md")
-        Path("brain/BRAIN.md").write_text("[a](a.md)")
+        self.brain_index("[a](a.md)")
         Path("source.md").touch()
         page = Path("brain/a.md")
         mapping = Path("brain/impact.json")
@@ -370,8 +387,7 @@ class BaselineTests(unittest.TestCase):
     def test_ignored_symlink_cannot_supply_a_checkout_link(self):
         self.git("init", "-q")
         Path("AGENTS.md").touch()
-        Path("brain").mkdir()
-        Path("brain/BRAIN.md").write_text("[a](/build/guide.md)")
+        self.brain_index("[a](/build/guide.md)")
         Path("brain/impact.json").write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
         Path(".gitignore").write_text("build/\n")
         Path("build").mkdir()
@@ -383,12 +399,12 @@ class BaselineTests(unittest.TestCase):
         self.git("add", "-f", "build/guide.md")
         subprocess.run(command, check=True)
         Path("alias").symlink_to("brain", target_is_directory=True)
-        Path("brain/BRAIN.md").write_text("[map](/alias/impact.json)")
+        self.brain_index("[map](/alias/impact.json)")
         self.git("add", "alias")
         subprocess.run(command, check=True)
         Path("brain/local.md").symlink_to("../AGENTS.md")
         Path(".gitignore").write_text("build/\nbrain/local.md\n")
-        Path("brain/BRAIN.md").write_text("[ignored](/alias/local.md)")
+        self.brain_index("[ignored](/alias/local.md)")
         result = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("invalid local alias brain/local.md", result.stderr)
@@ -602,9 +618,8 @@ class BaselineTests(unittest.TestCase):
 
     def test_history_checks_reject_a_depth_one_clone(self):
         self.git("init", "-q")
-        Path("brain").mkdir()
         Path("AGENTS.md").touch()
-        Path("brain/BRAIN.md").write_text("[a](a.md)")
+        self.brain_index("[a](a.md)")
         Path("brain/a.md").touch()
         Path("brain/impact.json").write_text('{"brain/a.md":["AGENTS.md"]}')
         self.git("add", ".")
@@ -970,8 +985,7 @@ class BaselineTests(unittest.TestCase):
     def test_malformed_base_map_identifies_the_revision(self):
         self.git("init", "-q")
         Path("AGENTS.md").touch()
-        Path("brain").mkdir()
-        Path("brain/BRAIN.md").touch()
+        self.brain_index()
         mapping = Path("brain/impact.json")
         mapping.write_text("{")
         self.git("add", ".")
@@ -1412,7 +1426,6 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
 
     def test_link_to_tracked_markdown_alias_reaches_both_paths(self):
         Path("AGENTS.md").touch()
-        Path("brain").mkdir()
         Path("brain/topic.md").touch()
         Path("brain/alias.md").symlink_to("topic.md")
         Path("brain/BRAIN.md").write_text("[topic](alias.md)")
@@ -1594,8 +1607,7 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
 
     def test_document_aliases_require_the_entire_chain_in_git(self):
         self.git("init", "-q")
-        Path("brain").mkdir()
-        Path("brain/BRAIN.md").touch()
+        self.brain_index()
         Path(".gitignore").write_text("private/\n")
         Path("private").mkdir()
         Path("private/text").touch()
@@ -1617,7 +1629,6 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
     @unittest.skipIf(os.name == "nt", "Windows does not support control characters in file names")
     def test_inventory_preserves_carriage_returns(self):
         self.git("init", "-q")
-        Path("brain").mkdir()
         Path("AGENTS.md").touch()
         Path("brain/impact.json").write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
         Path("brain/BRAIN.md").write_text("[page](a%0Db.md)")
@@ -1648,7 +1659,7 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.git("init", "-q")
         Path("AGENTS.md").touch()
         Path("brain/scratch").mkdir(parents=True)
-        Path("brain/BRAIN.md").touch()
+        self.brain_index()
         Path("brain/map.json").write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
         Path("brain/impact.json").symlink_to("scratch/../map.json")
         self.git("add", ".")
@@ -1850,8 +1861,7 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         Path("AGENTS.md").touch()
         Path("src").mkdir()
         Path("src/lib.rs").touch()
-        Path("brain").mkdir()
-        Path("brain/BRAIN.md").write_text("[A](a.md) [B](b.md)")
+        self.brain_index("[A](a.md) [B](b.md)")
         for name in ("a", "b"):
             Path(f"brain/{name}.md").write_text("# Page\n\n## Sources\n[impl](../src/lib.rs)")
         Path("brain/impact.json").write_text('{"brain/a.md":["src/*"], "brain/b.md":["src/*"]}')
@@ -1880,7 +1890,6 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
     def test_dangling_unlinked_page_fails_inventory(self):
         self.git("init", "-q")
         Path("AGENTS.md").touch()
-        Path("brain").mkdir()
         Path("brain/BRAIN.md").write_text("Index")
         Path("brain/impact.json").write_text('{"brain/BRAIN.md":["AGENTS.md"]}')
         Path("brain/orphan.md").symlink_to("missing.md")

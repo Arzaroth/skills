@@ -82,13 +82,92 @@ class DecisionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "predecessor"):
             decisions.registry()
 
+    @patch("decisions.secrets.token_hex", side_effect=["a3f8c2", "b4a1f0"])
+    def test_parallel_branches_can_create_the_same_slug(self, token):
+        base = decisions.git("rev-parse", "HEAD").strip()
+        names = set()
+        for branch in ("left", "right"):
+            decisions.git("checkout", "-qb", branch, base)
+            path = decisions.create("same-slug")
+            key = path.read_text().split()[1]
+            self.assertRegex(key, r"^DEC-[0-9]{8}-[0-9a-f]{6}$")
+            self.assertEqual(path.name, key + "-same-slug.md")
+            names.add(key)
+            path.write_text(record(key[4:]))
+            self.commit(branch)
+            decisions.check_range(decisions.registry(), base)
+        decisions.git("merge", "-q", "--no-edit", "left")
+        self.assertEqual(len(names), 2)
+        self.assertEqual(set(decisions.registry()), names | {"DEC-0101"})
+        decisions.check_range(decisions.registry(), base)
+        self.assertEqual(len(decisions.paths("diff", "--name-only", "-z", base, "HEAD")), 2)
+
+    def test_scaffold_retries_collisions_and_rejects_unfinished_fields(self):
+        with patch("decisions.secrets.token_hex", side_effect=["abc123", "abc123", "012def"]):
+            first = decisions.create("sample")
+            second = decisions.create("other", adr=True)
+        self.assertIn("-abc123-sample.md", first.name)
+        self.assertIn("-012def-other.md", second.name)
+        self.assertIn("**Kind** ADR", second.read_text())
+        self.assertIn("**Alternatives** TODO", second.read_text())
+        self.assertNotIn("**Consequences**", first.read_text())
+        with self.assertRaisesRegex(ValueError, "missing Who"):
+            decisions.registry()
+        for slug in ("", "a/../b", "Upper", "a--b", "a-", None):
+            with self.assertRaises(ValueError):
+                decisions.create(slug)
+
+    def test_new_records_require_valid_dated_unique_ids(self):
+        for number in ("20260230-abc123", "20260101-z12345"):
+            path = decisions.ROOT / f"DEC-{number}-bad.md"
+            path.write_text(record(number))
+            with self.assertRaises(ValueError):
+                decisions.registry()
+            path.unlink()
+        (decisions.ROOT / "DEC-0102-another.md").write_text(record("0102"))
+        self.commit("sequential")
+        with self.assertRaisesRegex(ValueError, "decision new"):
+            decisions.check_range(decisions.registry(), "HEAD^")
+        for slug in ("one", "two"):
+            (decisions.ROOT / f"DEC-20261218-a1b2c3-{slug}.md").write_text(record("20261218-a1b2c3"))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            decisions.registry()
+
+    def test_target_advanced_with_same_id(self):
+        base = decisions.git("rev-parse", "HEAD").strip()
+        for branch in ("left", "right"):
+            decisions.git("checkout", "-qb", branch, base)
+            (decisions.ROOT / f"DEC-20261218-a1b2c3-{branch}.md").write_text(record("20261218-a1b2c3"))
+            self.commit(branch)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            decisions.check_range(decisions.registry(), "left")
+
+    def test_backfill_supersedes_legacy_and_supports_dated_trailer(self):
+        self.doc.write_text(record(status="superseded"))
+        path = decisions.ROOT / "DEC-20261218-123456-backfill.md"
+        path.write_text(record("20261218-123456").replace("2026-12-18", "2025-01-01")
+                        + "**Supersedes** DEC-0101\n")
+        self.commit("backfill")
+        results = decisions.render(decisions.registry())
+        self.assertLess(results.index("2025-01-01"), results.index("2026-12-18"))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            decisions.explain(decisions.registry(), "DEC-0101")
+            self.assertNotIn("backfill", out.getvalue())
+            self.assertNotIn("Supersedes", out.getvalue())
+        Path("app.py").write_text("MAX_AGE = 30")
+        self.commit("implementation", "Decision: DEC-20261218-123456")
+        decisions.check_range(decisions.registry(), "HEAD^")
+
     def test_index_and_why(self):
-        with patch("sys.argv", ["decisions.py", "index"]):
+        decisions.INDEX.write_text("Directory guide")
+        with patch("sys.argv", ["decisions.py", "index"]), contextlib.redirect_stdout(io.StringIO()) as out:
             decisions.main()
+            self.assertIn("DEC-0101", out.getvalue())
+            self.assertEqual(decisions.INDEX.read_text(), "Directory guide")
         with patch("sys.argv", ["decisions.py", "check"]):
             decisions.main()
-            decisions.INDEX.write_text("stale")
-            with self.assertRaisesRegex(ValueError, "index"):
+            decisions.INDEX.unlink()
+            with self.assertRaisesRegex(ValueError, "INDEX"):
                 decisions.main()
         for query in ("app.py", "MAX_AGE", "DEC-0101", "cutoff"):
             with contextlib.redirect_stdout(io.StringIO()) as out:

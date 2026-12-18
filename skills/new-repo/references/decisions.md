@@ -44,7 +44,7 @@ The following example illustrates the format. Replace the illustrative data.
 
 **Why** A shared terminal may otherwise expose the previous operator's account.
 
-**Where** `src/session.rs` in expire_idle
+**Where** `src/session.rs#expire_idle`
 
 **Tests** `tests/session.rs` covers the exact cutoff
 
@@ -61,10 +61,26 @@ gaps write `unknown`, cite the surviving evidence and explain what is missing.
 Keep private requests, credentials and chat URLs out of public repositories.
 
 Use backticks around each exact repository-relative file in **Where** and
-**Tests**. Keep symbol names outside the backticks. Name the check or test
-and what it proves. For a changed policy retain the old record, change its
+**Tests**. Append `#symbol` to name the function, type or constant carrying the
+rule, for example `src/session.rs#expire_idle` or `src/config.rs#Config.load`.
+The check fails once the file no longer contains each part of that name, so a
+rename forces the record to be revisited. A pattern such as `tests/fixtures/**`
+or `packaging/*.spec` covers files that share one rule. `*` stays within a
+directory and `**` spans directories. A pattern must start with a named file
+or directory and match at least one tracked file. Never use a pattern to hide
+unrelated rules behind one record. Name the check or test and what it proves. For a changed policy retain the old record, change its
 status to `superseded`, and write **Supersedes** followed by its ID on the new
 record. Separate multiple IDs with spaces. Never recycle an ID.
+
+## Retiring brain/decisions.md
+
+Older projects kept decisions in one file. Move each numbered entry into
+`brain/decisions/DEC-<number>-<slug>.md`, keeping its number, and give each
+unnumbered entry a record from `mise run decision new`. When one number was
+used twice, keep it for the first entry and give the other a new record that
+mentions the old number in **Evidence**. Update every link and mention, then
+delete the file. The branch check refuses the deletion while a numbered entry
+has no record, and refuses invented numbers.
 
 ## Checks
 
@@ -74,7 +90,12 @@ record. Separate multiple IDs with spaces. Never recycle an ID.
    `mise run why -- <query>` for a path, symbol, ID or phrase.
 2. Run `python3 .repo/decisions.py check`. On committed changes check the target
    branch with `python3 .repo/decisions.py check --base origin/master`.
-3. Every changed file except narrative Markdown and the impact map must appear
+3. Every tracked file except narrative Markdown and the impact map must be
+   cited by an active record. A new file therefore needs a record that names it
+   or a pattern that already matches it. Guidance may not point at
+   `brain/decisions.md` or `brain/decisions/INDEX.md`, or use a `DEC-NNNN`
+   placeholder.
+4. Every changed file except narrative Markdown and the impact map must appear
    in a new or edited active decision, or have a matching explanation in a
    commit body. Use `Decision: DEC-20261218-a3f8c2` for files already cited by that record.
    For a change that preserves the rule, write
@@ -82,6 +103,6 @@ record. Separate multiple IDs with spaces. Never recycle an ID.
    Use one trailer per file. A later edit to that file needs fresh evidence.
    Deletions require an explanation naming the retired rule. Brain page
    obligations remain independent.
-4. Run `python3 .repo/decisions.py audit` to find missing attribution and files
-   without a direct record. Start with the area being changed. A file reference
-   alone cannot prove that every rule in the file has been explained.
+5. Run `python3 .repo/decisions.py audit` to list missing attribution and any
+   uncited file. A file reference alone cannot prove that every rule in the
+   file has been explained, so name symbols where the rule lives.

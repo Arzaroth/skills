@@ -31,11 +31,15 @@ checks and release policy local. Review the diff and run the project's gate.
 
 The tracked template in the skills repository owns managed files. Edit it once,
 test it, then update the installed skill and sync each approved worktree.
-Use the [decision format](references/decisions.md) for every new rule. Before
-enabling the checks, seed the register from verified history, link its index
-from brain/BRAIN.md and add the decision instructions to AGENTS.md.
-Use `mise run decision new <slug>` or append `--adr`. Preserve historical IDs and
-OpenSpec links. Use `mise run decision index` to list decisions without editing the index.
+Use the [decision format](references/decisions.md) for every new rule. The
+checks fail until every tracked file outside narrative Markdown is cited by an
+active record, so seed the register from verified history first. Move numbered
+entries from a legacy brain/decisions.md under their numbers, give the rest new
+records, update every citation and delete the file. Link
+`brain/decisions/README.md` from brain/BRAIN.md and add the decision
+instructions to AGENTS.md. Use `mise run decision new <slug>` or append `--adr`.
+Preserve historical IDs and OpenSpec links. Use `mise run decision index` to
+list decisions by date.
 
 For a fleet with an inventory, compare the installed copy, project files and
 tool versions from the skills checkout with

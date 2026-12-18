@@ -1,0 +1,47 @@
+{
+  "Arzaroth/Kiln": {
+    "node": "22",
+    "ruby": "3.4",
+    "shellcheck": "0.11.0"
+  },
+  "Arzaroth/TailGauge": {
+    "cargo:cargo-llvm-cov": "0.9.1",
+    "node": "22.23.3",
+    "pnpm": "11.21.0",
+    "rust": "1.100.1",
+    "rust-toolchain": "1.100.1",
+    "shellcheck": "0.11.0"
+  },
+  "Arzaroth/TokenGauge": {
+    "cargo:cargo-llvm-cov": "0.9.1",
+    "node": "22.23.3",
+    "pnpm": "10.33.0",
+    "rust": "1.100.1",
+    "rust-toolchain": "1.100.1"
+  },
+  "Arzaroth/Veil": {
+    "node": "22",
+    "pnpm": "10.33.0",
+    "shellcheck": "0.11.0"
+  },
+  "Arzaroth/inferfolio": {
+    "cargo:cargo-llvm-cov": "0.9.1",
+    "node": "22",
+    "rust": "1.99.0",
+    "rust-toolchain": "1.99.0",
+    "shellcheck": "0.11.0"
+  },
+  "Arzaroth/remuda": {
+    "cargo:cargo-llvm-cov": "0.9.1",
+    "node": "22.23.3",
+    "pnpm": "12.5.1",
+    "rust": "1.99.0",
+    "rust-toolchain": "1.99.0",
+    "shellcheck": "0.11.0"
+  },
+  "Arzaroth/selvedge": {
+    "cargo:cargo-llvm-cov": "0.9.1",
+    "rust": "1.100.1",
+    "rust-toolchain": "1.100.1"
+  }
+}

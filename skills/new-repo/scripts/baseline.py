@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "assets/baseline"
-VERSION = 1
+VERSION = 2
 MANIFEST = ".repo/baseline.json"
 
 
@@ -38,6 +38,7 @@ def sync(root, apply=False, adopt=False):
     if old.get("version", 0) > VERSION:
         raise SystemExit("Install a newer new-repo skill before upgrading this repository")
     desired = {}
+    executable = []
     changed = []
     conflicts = []
     for src in sorted(SOURCE.rglob("*")):
@@ -48,6 +49,8 @@ def sync(root, apply=False, adopt=False):
         if dest.resolve() != dest:
             raise ValueError(f"Unsafe destination {dest}")
         desired[name] = digest(src)
+        if src.stat().st_mode & 0o111:
+            executable.append(name)
         if dest.exists():
             current = digest(dest)
             if current == desired[name] and (src.stat().st_mode ^ dest.stat().st_mode) & 0o111 == 0:
@@ -66,7 +69,7 @@ def sync(root, apply=False, adopt=False):
         raise SystemExit("Review retired baseline files and move or remove them: " + ", ".join(retired))
     if conflicts:
         raise SystemExit("Local edits or unmanaged files: " + ", ".join(conflicts))
-    new = {"version": VERSION, "files": desired}
+    new = {"version": VERSION, "files": desired, "executable": executable}
     for src, dest in changed:
         print(dest.relative_to(root))
         if apply:

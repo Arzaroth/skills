@@ -45,7 +45,7 @@ default. Preserve the reason here. Record missing historical facts as unknown
 with evidence. Keep private details out. To replace a rule mark the old entry
 superseded and add Supersedes with its ID to the new record.
 
-List records with `mise run decision index`. Leave INDEX.md unchanged.
+List records with `mise run decision index`. Leave its README.md unchanged.
 On committed work run
 `python3 .repo/decisions.py check --base <target>`. For code implementing
 a recorded choice use a commit body line `Decision: DEC-20261218-a3f8c2` matching its

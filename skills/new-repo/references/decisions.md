@@ -68,7 +68,7 @@ record. Separate multiple IDs with spaces. Never recycle an ID.
 
 ## Checks
 
-1. Link `[Decisions](decisions/INDEX.md)` from the project brain. The managed
+1. Link `[Decisions](decisions/README.md)` from the project brain. The managed
    guide links to the directory. Leave it unchanged when adding records.
    Run `mise run decision index` for a live list sorted by **When**, or use
    `mise run why -- <query>` for a path, symbol, ID or phrase.

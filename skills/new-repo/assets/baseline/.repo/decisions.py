@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path("brain/decisions")
-INDEX = ROOT / "INDEX.md"
+GUIDE = ROOT / "README.md"
 LEGACY = Path("brain/decisions.md")
 DATED_ID = r"DEC-[0-9]{8}-[0-9a-f]{6}"
 ID = rf"(?:{DATED_ID}|DEC-[0-9]{{4,}})"
@@ -93,7 +93,7 @@ def registry():
     for path in sorted(ROOT.rglob("*.md")):
         require(path.parent == ROOT, f"Keep decision files directly in {ROOT}")
         require(not path.is_symlink() and path.is_file(), f"Unsafe {path}")
-        if path == INDEX:
+        if path == GUIDE:
             continue
         key, row = parse(path)
         require(key not in records, f"Duplicate decision {key}")
@@ -180,7 +180,7 @@ def check_range(records, ref):
     base = git("merge-base", "--", ref, "HEAD").strip()
     changed = paths("diff", "--name-only", "-z", "--no-renames", base, "HEAD")
     previous = paths("ls-tree", "-r", "--name-only", "-z", base, "--", str(ROOT))
-    lost = previous - {str(row["path"]) for row in records.values()} - {str(INDEX)}
+    lost = previous - {str(row["path"]) for row in records.values()} - {str(GUIDE)}
     require(not lost, f"Keep historical decisions and supersede them: {sorted(lost)}")
     if git("ls-tree", "--name-only", base, "--", str(LEGACY)).strip():
         require(LEGACY.is_file(), f"Keep historical decisions in {LEGACY}")
@@ -243,7 +243,7 @@ def main():
     if args.action == "index":
         print(render(records), end="")
         return
-    require(INDEX.is_file(), f"Missing {INDEX}")
+    require(GUIDE.is_file(), f"Missing {GUIDE}")
     if args.base:
         check_range(records, args.base)
     if args.action == "audit":

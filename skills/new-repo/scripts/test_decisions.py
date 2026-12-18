@@ -159,15 +159,15 @@ class DecisionTests(unittest.TestCase):
         decisions.check_range(decisions.registry(), "HEAD^")
 
     def test_index_and_why(self):
-        decisions.INDEX.write_text("Directory guide")
+        decisions.GUIDE.write_text("Directory guide")
         with patch("sys.argv", ["decisions.py", "index"]), contextlib.redirect_stdout(io.StringIO()) as out:
             decisions.main()
             self.assertIn("DEC-0101", out.getvalue())
-            self.assertEqual(decisions.INDEX.read_text(), "Directory guide")
+            self.assertEqual(decisions.GUIDE.read_text(), "Directory guide")
         with patch("sys.argv", ["decisions.py", "check"]):
             decisions.main()
-            decisions.INDEX.unlink()
-            with self.assertRaisesRegex(ValueError, "INDEX"):
+            decisions.GUIDE.unlink()
+            with self.assertRaisesRegex(ValueError, "README"):
                 decisions.main()
         for query in ("app.py", "MAX_AGE", "DEC-0101", "cutoff"):
             with contextlib.redirect_stdout(io.StringIO()) as out:

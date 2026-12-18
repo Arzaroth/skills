@@ -57,7 +57,7 @@ class BaselineTests(unittest.TestCase):
             baseline.sync(self.root, apply=True, adopt=True)
 
     def brain_index(self, links=""):
-        Path("brain/BRAIN.md").write_text("[Decisions](/brain/decisions/INDEX.md)\n" + links)
+        Path("brain/BRAIN.md").write_text("[Decisions](/brain/decisions/README.md)\n" + links)
 
     def test_decision_directory_only_reaches_record_files(self):
         self.brain_index()

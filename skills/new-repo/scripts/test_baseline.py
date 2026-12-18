@@ -1888,3 +1888,21 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         result = subprocess.run([sys.executable, ".repo/brain.py"], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("brain/orphan.md", result.stderr)
+
+    def test_standalone_step_marker_keeps_diagnostics_with_their_id(self):
+        import security
+        before, after = Path("before"), Path("after")
+        for marker in ("-", "-   ", "- # first field follows"):
+            for spaces in (2, 4):
+                def workflow(first, second):
+                    text = "jobs:\n  build:\n    steps:\n"
+                    for name, run in (("one", first), ("two", second)):
+                        pad = " " * (6 + spaces)
+                        text += f"      {marker}\n{pad}id: {name}\n{pad}run: {run}\n"
+                    return text
+
+                before.write_text(workflow("flagged", "ok"))
+                after.write_text(workflow("ok", "flagged"))
+                self.assertNotIn(6, security.matching_lines(before, after))
+                after.write_text(workflow("flagged", "edited"))
+                self.assertEqual(security.matching_lines(before, after)[6], 6)

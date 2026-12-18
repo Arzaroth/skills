@@ -7,6 +7,8 @@ import hashlib
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -63,6 +65,21 @@ def local(root, expected):
         if p.is_file():
             entries[name] = (blob(p.read_bytes()), bool(p.stat().st_mode & 0o111))
     return entries, tools(lambda name: safe(name).read_text())
+
+
+def decisions(root):
+    script = baseline.SOURCE / ".repo/decisions.py"
+    result = subprocess.run(
+        [sys.executable, "-B", str(script), "audit"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode == 0:
+        return []
+    lines = (result.stdout + result.stderr).strip().splitlines()
+    return ["decision audit: " + "; ".join(lines[-3:])]
 
 
 def remote(slug):
@@ -128,6 +145,8 @@ def main():
                     path = args.root / (name + ".worktrees") / args.worktree
                 actual, versions = local(path, expected)
             drift = compare(expected, actual)
+            if not args.remote:
+                drift += decisions(path)
             if ".mise.toml" in versions:
                 drift.append("missing .mise.toml")
             else:

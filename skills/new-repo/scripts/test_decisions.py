@@ -32,7 +32,7 @@ def record(number="0101", kind="Rule", status="active"):
 """
 
 
-class DecisionTests(unittest.TestCase):
+class Repo(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(contextlib.chdir(directory))
@@ -57,6 +57,8 @@ class DecisionTests(unittest.TestCase):
         decisions.git("add", ".")
         decisions.git("commit", "-qm", title, "-m", body)
 
+
+class DecisionTests(Repo):
     def test_required_facts(self):
         for field in decisions.FIELDS:
             with self.subTest(field=field), self.assertRaises(ValueError):
@@ -251,3 +253,109 @@ class DecisionTests(unittest.TestCase):
         actual, pins = fleet.local(Path.cwd(), {"missing-script": ("abc", False)})
         self.assertEqual(pins, {".mise.toml": "missing"})
         self.assertEqual(actual, {})
+
+
+class CoverageTests(Repo):
+    def run_main(self, action):
+        decisions.GUIDE.write_text("Guide")
+        with patch("sys.argv", ["decisions.py", action]), contextlib.redirect_stdout(io.StringIO()) as out:
+            try:
+                decisions.main()
+            finally:
+                self.output = out.getvalue()
+
+    def test_patterns_cover_families_of_files(self):
+        for name in ("tests/a.py", "tests/unit/b.py", ".agents/skills/brain"):
+            Path(name).parent.mkdir(parents=True, exist_ok=True)
+            Path(name).write_text("case")
+        with self.assertRaisesRegex(ValueError, "not cited") as caught:
+            self.run_main("check")
+        self.assertIn("tests/a.py", str(caught.exception))
+        self.assertNotIn("app.py", str(caught.exception))
+        self.doc.write_text(record().replace("`test.py`", "`test.py` `tests/**` `.agents/skills/*`"))
+        self.run_main("check")
+        self.assertLessEqual({"tests/unit/b.py", ".agents/skills/brain"}, decisions.registry()["DEC-0101"]["covers"])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            decisions.explain(decisions.registry(), "tests/unit/b.py")
+        self.assertIn("Avoid stale", out.getvalue())
+        for bad, message in (
+            ("`**/*.py`", "named file"),
+            ("`*`", "named file"),
+            ("`tests/**.py`", "whole path segment"),
+            ("`docs/*.py`", "matches no"),
+            ("`tests/*#run`", "single file"),
+        ):
+            with self.subTest(pattern=bad):
+                self.doc.write_text(record().replace("`test.py`", bad))
+                with self.assertRaisesRegex(ValueError, message):
+                    decisions.registry()
+
+    def test_symbols_fail_once_renamed(self):
+        self.doc.write_text(record().replace("`app.py` MAX_AGE", "`app.py#MAX_AGE`"))
+        decisions.registry()
+        Path("app.py").write_text("MAX_AGE_SECONDS = 60")
+        with self.assertRaisesRegex(ValueError, "no longer contains MAX_AGE"):
+            decisions.registry()
+        self.doc.write_text(record().replace("`app.py` MAX_AGE", "`app.py#Cache.MAX_AGE`"))
+        Path("app.py").write_text("class Cache:\n    MAX_AGE = 60")
+        decisions.registry()
+        self.doc.write_text(record().replace("`app.py` MAX_AGE", "`app.py#bad name`"))
+        with self.assertRaisesRegex(ValueError, "Invalid symbol"):
+            decisions.registry()
+
+    def test_audit_and_check_fail_on_uncited_files(self):
+        Path("extra.py").touch()
+        with self.assertRaisesRegex(ValueError, "Decision audit failed"):
+            self.run_main("audit")
+        self.assertIn("1 tracked files without a decision\nextra.py", self.output)
+        with self.assertRaisesRegex(ValueError, "1 tracked files are not cited"):
+            self.run_main("check")
+        Path("extra.py").unlink()
+        self.run_main("audit")
+        self.assertIn("0 tracked files without a decision", self.output)
+
+    def test_legacy_entries_move_under_their_numbers(self):
+        decisions.LEGACY.write_text("# Decisions\n\n### 0003 Sync shape\n\n## 0004 - Packaging\n")
+        self.commit("legacy")
+        base = decisions.git("rev-parse", "HEAD").strip()
+        (decisions.ROOT / "DEC-0003-sync-shape.md").write_text(record("0003"))
+        self.commit("migrate one")
+        decisions.check_range(decisions.registry(), base)
+        decisions.LEGACY.unlink()
+        self.commit("drop legacy")
+        with self.assertRaisesRegex(ValueError, r"Migrate .*'0004'"):
+            decisions.check_range(decisions.registry(), base)
+        (decisions.ROOT / "DEC-0004-packaging.md").write_text(record("0004"))
+        self.commit("migrate two")
+        decisions.check_range(decisions.registry(), base)
+        (decisions.ROOT / "DEC-0005-invented.md").write_text(record("0005"))
+        self.commit("invented number")
+        with self.assertRaisesRegex(ValueError, "DEC-0005-invented.md: use mise run decision new"):
+            decisions.check_range(decisions.registry(), base)
+
+    def test_guidance_must_not_point_at_retired_registers(self):
+        Path("brain/architecture").mkdir(parents=True)
+        decisions.LEGACY.write_text("### 0003 Sync shape\n")
+        Path("CHANGELOG.md").write_text("Moved brain/decisions.md entries\n")
+        Path("GUIDE.md").write_text("Decision 0003 in `brain/decisions.md` is the design.\n")
+        self.assertEqual(decisions.stale_guidance(decisions.workspace()), [])
+        Path("AGENTS.md").write_text("Capture the WHY in `brain/decisions.md`.\nName it DEC-NNNN.\n")
+        Path("brain/BRAIN.md").write_text("[Decisions](decisions/INDEX.md)\n")
+        Path("brain/architecture/sync.md").write_text("See [0003](../decisions.md#0003-sync-shape).\n")
+        problems = decisions.stale_guidance(decisions.workspace())
+        self.assertEqual(
+            [p.split(" ", 1)[0] for p in problems],
+            ["AGENTS.md:1", "AGENTS.md:2", "brain/BRAIN.md:1"],
+        )
+        decisions.LEGACY.unlink()
+        problems = decisions.stale_guidance(decisions.workspace())
+        self.assertIn("GUIDE.md:1 sends readers to brain/decisions.md", problems)
+        self.assertIn("brain/architecture/sync.md:1 sends readers to brain/decisions.md", problems)
+        self.assertFalse(any(p.startswith("CHANGELOG") for p in problems))
+        with self.assertRaisesRegex(ValueError, "Update guidance"):
+            self.run_main("check")
+
+    def test_retired_index_must_move(self):
+        (decisions.ROOT / "INDEX.md").write_text("Old guide")
+        with self.assertRaisesRegex(ValueError, "Move the guide"):
+            decisions.registry()

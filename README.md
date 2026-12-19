@@ -15,6 +15,7 @@ npx skills add Arzaroth/skills -s babysit-pr -g    # one skill, globally
 
 | Skill | What it does |
 | --- | --- |
+| [catch-up](skills/catch-up/SKILL.md) | Answers "where are we at?" or "what's left to do?" with verified progress, blockers and one next step. A status question alone leaves the work untouched. |
 | [babysit-pr](skills/babysit-pr/SKILL.md) | Follows PR checks and reviewer feedback, batches fixes and honors the requested merge policy. |
 | [address-review-findings](skills/address-review-findings/SKILL.md) | Works one round of review comments: verifies each finding against the current code, fixes what is still valid, replies with a justification to what is not, pushes and answers every thread. |
 | [merge-stack](skills/merge-stack/SKILL.md) | Merges a stack of dependent PRs bottom-up, each through babysit-pr, triaging every finding against the stack tip. Flips the project's squash setting for the run and restores it. |
@@ -61,6 +62,10 @@ check. It never pushes changes. See [decision records](skills/new-repo/reference
 for how to document a version change and the reason for it.
 
 ## Credits
+
+[catch-up](skills/catch-up/) is adapted from Theo Browne's
+[tstack skill](https://github.com/t3dotgg/tstack/blob/2b470e969b7a34a56a1c602d30539fcecba0efa5/skills/catch-up/SKILL.md).
+Its directory includes the original MIT licence and a notice.
 
 [thermo-nuclear-code-quality-review](skills/thermo-nuclear-code-quality-review/)
 is adapted from `thermo-nuclear-review` in Cursor's

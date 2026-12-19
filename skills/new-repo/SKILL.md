@@ -48,7 +48,12 @@ Local runs also execute the template's decision audit in each checkout, which
 catches uncited files and guidance pointing at retired registers.
 Add `--worktree chore/repo-baseline` for the rollout branches. Use `--remote`
 instead of `--root` for a read-only check of public default branches.
-Register new projects and intentional tool pins in the inventory after review.
+Register public projects and intentional tool pins in fleet.json after review.
+Keep private projects in `~/.local/share/skills/new-repo/fleet.private.json`
+outside version control with mode 0600. Wrap the same mapping in a single
+`private` key. For local checks pass that file instead of fleet.json or pass
+both files before `--root`. Local output names the projects. The checker
+rejects private inventories with `--remote`.
 The local manifest verifies one installed version. The scheduled fleet check
 also catches an intact but outdated version. Never overwrite local exceptions
 or regenerate independent trust pins just to clear a failing check.

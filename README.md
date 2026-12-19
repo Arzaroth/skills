@@ -61,6 +61,33 @@ repository, stale manifest, changed mode or unexpected tool version fails the
 check. It never pushes changes. See [decision records](skills/new-repo/references/decisions.md)
 for how to document a version change and the reason for it.
 
+### Private projects
+
+Keep the private inventory outside version control, for example in
+`~/.local/share/skills/new-repo/fleet.private.json` with mode `0600`. Wrap the
+usual repository and tool mappings in a single `private` key.
+
+```json
+{
+  "private": {
+    "owner/service": { "node": "22" }
+  }
+}
+```
+
+Pass it alone to check private projects, or alongside the public inventory
+to check both locally. Local output includes project names.
+
+```sh
+private=~/.local/share/skills/new-repo/fleet.private.json
+python3 skills/new-repo/scripts/fleet.py "$private" --root ~/repos
+python3 skills/new-repo/scripts/fleet.py fleet.json "$private" --root ~/repos
+```
+
+Each local project needs a distinct checkout name. The checker rejects
+private inventories in `--remote` mode before contacting GitHub. The weekly
+workflow reads only the committed public inventory.
+
 ## Credits
 
 [catch-up](skills/catch-up/) is adapted from Theo Browne's

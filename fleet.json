@@ -44,6 +44,12 @@
     "rust": "1.100.1",
     "rust-toolchain": "1.100.1"
   },
+  "MarcDownHQ/nightglass": {
+    "cargo:cargo-llvm-cov": "0.9.1",
+    "node": "24.22.2",
+    "rust": "1.97.1",
+    "rust-toolchain": "1.97.1"
+  },
   "MarcDownHQ/rocket-vibe": {
     "shellcheck": "0.11.0"
   }

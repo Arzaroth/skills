@@ -119,3 +119,17 @@ both checks with `--base` set to the commit before it.
 5. Run `python3 .repo/decisions.py audit` to list missing attribution and any
    uncited file. A file reference alone cannot prove that every rule in the
    file has been explained, so name symbols where the rule lives.
+
+## Scanner coverage
+
+Record the Semgrep timeout budget and how incomplete scans are reported.
+The shared scan gives each rule ten seconds per file. A timeout or partial
+parse produces a warning with the path. Review those gaps, since a green
+check can still have unexamined code. Findings, invalid rules, failed scans
+and other diagnostics block the check.
+
+Betterleaks uses its built-in rules and a managed configuration. Only
+fingerprint lines in the root `.betterleaksignore` get an exception.
+Review the original finding before recording a fingerprint. Cite the file
+and the reason for the exception in an active decision. Never copy a
+matched value into the record or use a blanket rule for fixtures.

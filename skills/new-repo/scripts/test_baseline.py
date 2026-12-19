@@ -1304,7 +1304,8 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         }
         for name, body in commands.items():
             tool = tools / name
-            tool.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
+            noise = "" if name == "mise" else "echo '::warning::raw scanner stderr' >&2\n"
+            tool.write_text("#!/bin/sh\nset -eu\n" + noise + body + "\n")
             tool.chmod(0o755)
         self.git("add", ".")
         self.git("commit", "-m", "base")
@@ -1319,6 +1320,7 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
                 result = subprocess.run([".repo/scan", "--base", "HEAD^"], env=env,
                                         capture_output=True, text=True, timeout=15)
                 self.assertEqual(result.returncode == 0, scenario in {"clean", "existing"}, result.stderr)
+                self.assertNotIn("raw scanner stderr", result.stderr)
                 if scenario == "existing":
                     self.assertIn("1 existing", result.stdout)
                 if scenario == "new":

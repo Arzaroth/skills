@@ -355,6 +355,12 @@ class BaselineTests(unittest.TestCase):
             ) as run, contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as result:
                 security.main()
             self.assertEqual(result.exception.code, 0)
+            leaks, semgrep = (call.args[0] for call in run.call_args_list)
+            self.assertEqual(leaks[leaks.index("--config") + 1], ".repo/betterleaks.toml")
+            self.assertIn("--strict", semgrep)
+            self.assertIn("--error", semgrep)
+            self.assertEqual(semgrep[semgrep.index("--timeout") + 1], "10")
+            self.assertEqual(semgrep[semgrep.index("--timeout-threshold") + 1], "0")
             mode = "remerge" if args else "first-parent"
             self.assertIn(f"--log-opts=--diff-merges={mode} {revisions}", run.call_args_list[0].args[0])
 
@@ -1940,6 +1946,50 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.assertEqual(security.matching_lines(before, after)[5], 5)
         after.write_text(after.read_text().replace("main:", "other:"))
         self.assertNotIn(5, security.matching_lines(before, after))
+
+    def test_only_known_incomplete_scans_are_advisory(self):
+        import json
+        import security
+        timeout = {"type": "Timeout", "level": "warn", "code": 2, "path": "big.rs",
+                   "rule_id": "shell", "message": "PRIVATE_LITERAL"}
+        partial = dict(timeout, type=["PartialParsing", [{"text": "PRIVATE_LITERAL"}]], code=3)
+        fatal = dict(timeout, type="RuleParseError", level="error")
+        finding = {"check_id": "tls", "path": "lib.rs", "start": {"line": 2, "col": 9}}
+        cases = [
+            (2, [timeout], [], False), (3, [partial], [], False),
+            (3, [dict(partial, type="ParseError", spans=[{}])], [], False),
+            (2, [timeout, partial], [], False), (2, [timeout], [finding], True),
+            (1, [timeout], [], True), (2, [], [], True), (7, [timeout], [], True),
+            (2, [timeout, fatal], [], True), (0, [fatal], [], True),
+            (2, [dict(timeout, level="error")], [], True),
+            (3, [dict(partial, type="ParseError")], [], True),
+        ]
+        for status, errors, results, expected in cases:
+            report = subprocess.CompletedProcess([], status, json.dumps({"errors": errors, "results": results}))
+            with self.subTest(status=status, errors=errors), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(security.semgrep_report(report), expected)
+                self.assertNotIn("PRIVATE_LITERAL", out.getvalue())
+                if not expected:
+                    self.assertIn("incomplete scan", out.getvalue())
+                    self.assertIn("big.rs", out.getvalue())
+
+    def test_ignore_only_root_fingerprint_lines(self):
+        import re
+        import tomllib
+        config = tomllib.loads(Path(".repo/betterleaks.toml").read_text())
+        self.assertTrue(config["extend"]["useDefault"])
+        rule, = config["allowlists"]
+        self.assertEqual(rule["condition"], "AND")
+        self.assertEqual(rule["regexTarget"], "line")
+        path, = rule["paths"]
+        line, = rule["regexes"]
+        self.assertTrue(re.search(path, ".betterleaksignore"))
+        for name in ("sub/.betterleaksignore", ".betterleaksignore.bak", "source.rs"):
+            self.assertFalse(re.search(path, name))
+        fingerprint = "a" * 40 + ":src/app.rs:generic-password:30641"
+        self.assertTrue(re.search(line, fingerprint + "\n"))
+        for text in ("password:30641", "prefix " + fingerprint, fingerprint + " extra"):
+            self.assertFalse(re.search(line, text))
 
     def test_semgrep_reports_metadata_only(self):
         import security

@@ -82,6 +82,18 @@ mentions the old number in **Evidence**. Update every link and mention, then
 delete the file. The branch check refuses the deletion while a numbered entry
 has no record, and refuses invented numbers.
 
+## Release commits
+
+A version bump edits manifests, lockfiles and fixtures without changing any
+rule, yet the branch check asks each of them for a reason. Give the project one
+`release-bump-files` record whose **Where** lists every file a bump edits,
+skipping the changelog. The release skill names that record and ends each
+release commit with `Decision: <its ID>`, plus a `Brain-unchanged:` line for
+any bumped file the impact map points at a brain page. A file that starts
+carrying the version joins the record and the skill's bump list in the same
+branch. Before relying on it, commit a trial bump on a scratch branch and run
+both checks with `--base` set to the commit before it.
+
 ## Checks
 
 1. Link `[Decisions](decisions/README.md)` from the project brain. The managed

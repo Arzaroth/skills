@@ -106,7 +106,9 @@ per branch.
 - Provide executable `.repo/lint` and `.repo/test` for the stack. The first
   checks formatting, types and lints. The second runs tests and coverage.
   Document prerequisites. Keep platform-only checks in CI.
-- Write the project-specific `.claude/skills/release/SKILL.md`. Link brain
+- Write the project-specific `.claude/skills/release/SKILL.md`. Its release
+  commit cites the project's release bump record (see
+  [Release commits](references/decisions.md#release-commits)). Link brain
   and release into `.agents/skills/` with relative symlinks.
   Where the host forbids symlinks, use short Markdown entry points that link
   to the canonical skill. Omarchy validates the entire plugin tree.

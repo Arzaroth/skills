@@ -107,9 +107,33 @@ def remote(slug):
     return entries, tools(read)
 
 
+def load_inventory(paths, *, remote):
+    inventory = {}
+    checkouts = set()
+    for path in paths:
+        projects = json.loads(path.read_text())
+        if isinstance(projects, dict) and "private" in projects:
+            if remote:
+                raise SystemExit("Private inventories require --root")
+            if len(projects) != 1:
+                raise SystemExit("Keep private projects in a separate inventory")
+            projects = projects["private"]
+        if not isinstance(projects, dict) or not projects:
+            raise SystemExit("Expected a non-empty fleet inventory")
+        for slug, pins in projects.items():
+            parts = slug.split("/")
+            if len(parts) != 2 or any(part in ("", ".", "..") for part in parts) or not isinstance(pins, dict):
+                raise SystemExit("Expected owner/repository mapped to tool pins")
+            if slug in inventory or (not remote and parts[1] in checkouts):
+                raise SystemExit("Duplicate repository or local checkout in fleet inventories")
+            inventory[slug] = pins
+            checkouts.add(parts[1])
+    return inventory
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("inventory", type=Path)
+    parser.add_argument("inventory", type=Path, nargs="+", help="public or local-only fleet JSON files")
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--root", type=Path)
     target.add_argument("--remote", action="store_true")
@@ -120,6 +144,7 @@ def main():
         not args.root or Path(args.worktree).is_absolute() or ".." in Path(args.worktree).parts
     ):
         parser.error("--worktree requires --root and a relative branch path")
+    inventory = load_inventory(args.inventory, remote=args.remote)
     with tempfile.TemporaryDirectory() as tmp:
         with contextlib.redirect_stdout(io.StringIO()):
             baseline.sync(Path(tmp), apply=True)
@@ -131,9 +156,6 @@ def main():
         drift = sorted(set(compare(source, installed)) | set(installed).difference(source))
         print("Installed skill", ", ".join(drift) or "OK")
         failed |= bool(drift)
-    inventory = json.loads(args.inventory.read_text())
-    if not inventory:
-        raise SystemExit("Empty fleet")
     for slug, pins in inventory.items():
         try:
             if args.remote:

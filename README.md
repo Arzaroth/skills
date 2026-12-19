@@ -16,10 +16,10 @@ npx skills add Arzaroth/skills -s babysit-pr -g    # one skill, globally
 | Skill | What it does |
 | --- | --- |
 | [catch-up](skills/catch-up/SKILL.md) | Answers "where are we at?" or "what's left to do?" with verified progress, blockers and one next step. A status question alone leaves the work untouched. |
-| [babysit-pr](skills/babysit-pr/SKILL.md) | Follows PR checks and reviewer feedback, batches fixes and honors the requested merge policy. |
-| [address-review-findings](skills/address-review-findings/SKILL.md) | Works one round of review comments: verifies each finding against the current code, fixes what is still valid, replies with a justification to what is not, pushes and answers every thread. |
+| [babysit-pr](skills/babysit-pr/SKILL.md) | Follows checks and reviews, stops when the target already solves the problem and rechecks both branches before reporting readiness or merging. |
+| [address-review-findings](skills/address-review-findings/SKILL.md) | Verifies review findings, batches in-scope fixes and records how each fix was proven. Uses project policy to decide which regression tests to keep. |
 | [merge-stack](skills/merge-stack/SKILL.md) | Merges a stack of dependent PRs bottom-up, each through babysit-pr, triaging every finding against the stack tip. Flips the project's squash setting for the run and restores it. |
-| [rebase-and-adapt](skills/rebase-and-adapt/SKILL.md) | Brings an old branch or PR/MR up to date: checks whether the same work already landed, rebases only what is still needed, then extends the change to the code the base gained since (new call sites, new enum cases, new files using the old pattern). Handles stacks. |
+| [rebase-and-adapt](skills/rebase-and-adapt/SKILL.md) | Checks what already landed and where responsibilities moved, then rebases the remaining work and adapts it to new callers. Protects each branch in a stack with its own remote lease. |
 | [gh-release](skills/gh-release/SKILL.md) | Cuts a GitHub release: changelog, version bump (preferring the repo's own release task), tag, push, then watches the release workflow until the Release exists. |
 | [docs-update](skills/docs-update/SKILL.md) | Checks whether the repo's own docs still describe the code after recent changes, and updates the stale ones. Its prose goes through the [`unslop`](https://github.com/cursor/plugins) skill. |
 | [next-features](skills/next-features/SKILL.md) | Explores the project and proposes what to build next, including ideas not in the roadmap. |

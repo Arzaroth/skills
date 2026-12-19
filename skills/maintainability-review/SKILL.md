@@ -1,5 +1,5 @@
 ---
-name: thermo-nuclear-code-quality-review
+name: maintainability-review
 description: Opt-in maintainability audit of a specified feature, diff or subsystem. Use only for an explicitly requested deep structural review.
 disable-model-invocation: true
 ---

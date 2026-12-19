@@ -24,7 +24,7 @@ npx skills add Arzaroth/skills -s babysit-pr -g    # one skill, globally
 | [docs-update](skills/docs-update/SKILL.md) | Checks whether the repo's own docs still describe the code after recent changes, and updates the stale ones. Its prose goes through the [`unslop`](https://github.com/cursor/plugins) skill. |
 | [next-features](skills/next-features/SKILL.md) | Explores the project and proposes what to build next, including ideas not in the roadmap. |
 | [render-plan](skills/render-plan/SKILL.md) | Renders a Claude Code plan (`~/.claude/plans/*.md`) as GFM in the reply when the client renders markdown, otherwise as a styled page: an Artifact when the tool exists, else standalone HTML opened in the browser. |
-| [thermo-nuclear-code-quality-review](skills/thermo-nuclear-code-quality-review/SKILL.md) | Opt-in maintainability audit of a diff or subsystem, with concrete failure cases and simplification options. |
+| [maintainability-review](skills/maintainability-review/SKILL.md) | Opt-in maintainability audit of a diff or subsystem, with concrete failure cases and simplification options. |
 | [analyse-causes](skills/analyse-causes/SKILL.md) | Writes a ticket's root cause and fix into one tracker field and points the other analysis fields at it. Configurable. |
 | [new-repo](skills/new-repo/SKILL.md) | Creates or upgrades a project using a versioned baseline, stack-specific CI, security checks, linked agent instructions, a maintained brain and configurable hosting. |
 | [time-tracking](skills/time-tracking/SKILL.md) | Reconstructs a timesheet for a date range from Claude Code session logs, shell history and browser history. Configurable. |
@@ -67,7 +67,7 @@ for how to document a version change and the reason for it.
 [tstack skill](https://github.com/t3dotgg/tstack/blob/2b470e969b7a34a56a1c602d30539fcecba0efa5/skills/catch-up/SKILL.md).
 Its directory includes the original MIT licence and a notice.
 
-[thermo-nuclear-code-quality-review](skills/thermo-nuclear-code-quality-review/)
+[maintainability-review](skills/maintainability-review/)
 is adapted from `thermo-nuclear-review` in Cursor's
 [thermos plugin](https://github.com/cursor/plugins/tree/fd6dd6f7276956a532bb78a748a8d2818b6eb5f4/thermos),
 MIT, Copyright (c) 2026 Cursor. Its directory carries the original licence and

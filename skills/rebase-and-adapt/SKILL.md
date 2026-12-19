@@ -24,15 +24,12 @@ This skill does three things, in order, and stops at the first one that says
 - Uncommitted changes in the current worktree belong to the user. If the tree is
   dirty or another session works there, do the job in a separate worktree (the
   repo's worktree tool if it has one, e.g. `wt switch`).
-- Record the branch head SHA before touching anything. It is the lease for the
-  push and the anchor for `range-diff`. A backup ref costs nothing:
-  `git branch backup/<branch>-pre-rebase <sha>`.
+- Record both tips before rebasing. The original local tip anchors
+  `range-diff` and recovery. The fetched remote tip guards the push.
 - This skill authorises rebasing, adapting, and updating the branch. It does
   not authorise merging, closing the PR, retargeting its base, or posting
   comments. Ask for those.
-- Push with `--force-with-lease=<branch>:<recorded sha>`, never a bare
-  `--force`. If the lease fails, someone pushed: fetch and start over from
-  step 1, do not overwrite.
+- Never use bare `--force` or refresh a lease just to make a push succeed.
 - Follow the repo's commit conventions (subject format, layering, sign-off) for
   any commit this skill creates.
 
@@ -43,17 +40,34 @@ branch. For a PR/MR, read it with `gh pr view` / `glab mr view`: title, body,
 linked issue, base, head, review threads, checks. For a bare branch, read the
 commit messages and any ticket ID in the branch name.
 
-Then record:
+Set `BRANCH` to the local branch and `BASE_REF` to the actual target's
+remote-tracking ref. For a stack, record each branch before moving any
+of them. Stop on any failed fetch or lookup.
 
 ```bash
 git fetch --all --prune
-BASE=origin/<base>            # the PR's real base, not an assumed main
-HEAD_SHA=$(git rev-parse <branch>)
-MB=$(git merge-base $BASE <branch>)
-git log --oneline $MB..<branch>          # the branch's commits
-git log --oneline $MB..$BASE | wc -l     # how far the base moved
-git diff --stat $MB..<branch>            # what the branch touches
+BASE=$(git rev-parse --verify "$BASE_REF^{commit}")
+LOCAL_SHA=$(git rev-parse --verify "refs/heads/$BRANCH")
+MB=$(git merge-base "$BASE" "$LOCAL_SHA")
+git log --oneline "$MB..$LOCAL_SHA"
+git log --oneline "$MB..$BASE" | wc -l
+git diff --stat "$MB..$LOCAL_SHA"
 ```
+
+For a published branch, set `HEAD_REMOTE` and `HEAD_BRANCH` to the source
+repository and branch on the forge. A fork can have a different remote
+from the target, and the local branch can have a different name.
+
+```bash
+HEAD_REF="refs/heads/$HEAD_BRANCH"
+git fetch "$HEAD_REMOTE" "$HEAD_REF"
+REMOTE_SHA=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+git merge-base --is-ancestor "$REMOTE_SHA" "$LOCAL_SHA"
+```
+
+If the ancestry check fails, stop and account for the remote-only commits
+before restarting. A lease alone would allow overwriting them. For a
+local-only branch, skip the remote head check and leave it unpublished.
 
 Write down, in one or two sentences, **what the branch is for** - the smallest
 coherent goal, not a list of files. Every later judgment is against that goal.
@@ -108,6 +122,9 @@ commit or primitive:
 - Would landing the branch now restore an old behaviour, or create a second way
   to do the same thing?
 - Did an API, schema, type, or dependency the branch relies on change shape?
+- Did responsibility move to another layer or service? Trace who enforces
+  the rule now. If replaying the branch would give two components authority
+  over it, trim the duplicate or choose **REWORK**.
 - Is the benefit still worth its maintenance cost?
 
 Classify each commit as **landed** (drop it), **partially landed** (keep only
@@ -134,8 +151,12 @@ keep a branch alive.
 
 ## 2. Rebase what is still needed
 
+Save each local tip outside `refs/heads/` so `--update-refs` leaves the
+backup in place.
+
 ```bash
-git switch <branch>
+git update-ref "refs/backup/$BRANCH/$LOCAL_SHA" "$LOCAL_SHA"
+git switch "$BRANCH"
 git rebase -i --update-refs $BASE   # drop landed commits; --update-refs carries a stack
 ```
 
@@ -151,8 +172,8 @@ disposition rather than picking a side by guesswork.
 Then check nothing was lost or resurrected:
 
 ```bash
-git range-diff $MB..$HEAD_SHA $BASE..<branch>
-git diff $BASE...<branch>
+git range-diff "$MB..$LOCAL_SHA" "$BASE..$BRANCH"
+git diff "$BASE...$BRANCH"
 ```
 
 `range-diff` shows each commit before and after. Look for intentional changes
@@ -229,12 +250,16 @@ mean fixing unrelated things you notice on the way - list those in the report.
 
 ## 5. Push
 
+For each published branch, use its own recorded destination and lease.
+Respect review limits and shared slots before pushing.
+
 ```bash
-git push --force-with-lease=<branch>:$HEAD_SHA origin <branch>
+git push --force-with-lease="$HEAD_REF:$REMOTE_SHA" "$HEAD_REMOTE" \
+  "refs/heads/$BRANCH:$HEAD_REF"
 ```
 
-With a stack, push every updated branch, each with its own recorded lease.
-If a lease fails, fetch, re-run step 1 on what changed, and redo.
+If a lease fails, stop the stack, fetch and inspect what changed. Reassess
+from step 0 with the new commits accounted for before trying again.
 
 ## 6. Report
 

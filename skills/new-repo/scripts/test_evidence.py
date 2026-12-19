@@ -47,4 +47,4 @@ class Evidence(unittest.TestCase):
             evidence.subprocess, "check_output", return_value=b"src/a\x00doc b\x00"
         ) as command:
             self.assertEqual(evidence.changes("base", "head"), ["src/a", "doc b"])
-            self.assertIn("base...head", command.call_args.args[0])
+            self.assertEqual(command.call_args.args[0][-3:], ["base", "head", "--"])

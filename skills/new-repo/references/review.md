@@ -42,7 +42,9 @@ messages on one line and escape legacy Actions command markers. Repository
 paths and diagnostics can contain control characters.
 
 Only default-branch audits populate the tool cache. PRs may restore it.
-Keep the install arguments aligned with the scan wrapper. The pinned mise
+Keep the install arguments aligned with the scan wrapper. Include the same
+pinned uv in both so mise can install Semgrep on a fresh runner even when
+the project configures uv. Keep any project-owned scan jobs in sync. The pinned mise
 action saves its tool cache only when installation is enabled.
 
 ## Workload contract

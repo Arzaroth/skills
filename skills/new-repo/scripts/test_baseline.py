@@ -2037,5 +2037,7 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         tools = Path(".repo/scan").read_text().split("exec mise x ")[1].split(" -- ")[0]
         self.assertIn("install: true\n", workflow)
         self.assertIn(f"install_args: {tools}\n", workflow)
+        self.assertRegex(tools, r"(?:^| )uv@\d+\.\d+\.\d+(?: |$)")
+        self.assertIn("pipx:semgrep@", tools)
         self.assertIn("hashFiles('.repo/scan')", workflow)
         self.assertIn("cache_save: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}", workflow)

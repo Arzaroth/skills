@@ -1349,7 +1349,8 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         for path in (Path(".github/actions/one/action.yml"), Path("tools/two/action.yaml")):
             path.parent.mkdir(parents=True)
             path.write_text("name: local")
-        def lint(args, *, cwd, stdout):
+        def lint(args, *, cwd, stdout, stderr):
+            self.assertEqual(stderr, subprocess.DEVNULL)
             self.assertNotIn(str(directory), args)
             self.assertNotEqual(cwd, self.root)
             self.assertTrue((cwd / ".git").is_dir())
@@ -1560,7 +1561,8 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
         self.git("add", "-A", "--", "Cargo.lock", "app")
         self.git("commit", "-m", "move")
         finding = {"VulnerabilityID": "CVE-fixture", "PkgName": "demo", "InstalledVersion": "1"}
-        def report(command, cwd):
+        def report(command, cwd, stderr):
+            self.assertEqual(stderr, subprocess.DEVNULL)
             return json.dumps({"Results": [
                 {"Target": path.relative_to(cwd).as_posix(), "Vulnerabilities": [finding]}
                 for path in cwd.rglob("Cargo.lock")

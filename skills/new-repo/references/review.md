@@ -37,6 +37,9 @@ The scanner prints Semgrep rule IDs and positions only. Matched lines and
 stderr can disclose credentials even when Betterleaks redacts its own report.
 Zizmor locations belong in the report, separate from comparison keys. Test
 workflow edits against explicit IDs, multiline steps and job reindentation.
+Keep comments on job headers out of the comparison key. Quote scanner
+messages on one line and escape legacy Actions command markers. Repository
+paths and diagnostics can contain control characters.
 
 Only default-branch audits populate the tool cache. PRs may restore it.
 Keep the install arguments aligned with the scan wrapper. The pinned mise
@@ -60,9 +63,19 @@ adapters and unrelated changes skip collection. Never interpret a skip as
 a comparison. Validate with BASE and HEAD set to fetched commits and
 `python3 -B .repo/evidence.py compare` on an isolated Linux runner.
 
+Use the unique merge base and PR head for both scope and snapshots. Keep
+the event base and head in the artifact name and report for the publisher.
+The report records the measured starting SHA in `measured_base`. On divergent
+branches the workload label also names it. Node scenarios use the numeric
+mise pin from the head, falling back to Node 22 when absent.
+
 The report pairs one warm-up and eleven alternating measurements per
 revision. It shows median and nearest-rank p95 elapsed time, peak RSS and
 a pixel mask for equal viewports. These numbers include process overhead.
-Report variance as advisory. A failed workload fails collection.
+Report variance as advisory. A failed workload fails collection. For the
+December 2026 follow-up, Codex chose a 60-second limit per sample to keep
+a stalled workload from blocking local comparisons. The Linux harness
+uses a pidfd to wait without polling and stops the sample process group
+before the next measurement. Revisit the limit for longer workloads.
 The private publisher validates the Actions archive and both SHAs before
 updating ci-comparison. It never runs uploaded code or accepts HTML.

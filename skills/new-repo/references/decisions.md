@@ -114,11 +114,24 @@ both checks with `--base` set to the commit before it.
    For a change that preserves the rule, write
    `Decision-unchanged: src/session.rs | Rename only, same cutoff and clock`.
    Use one trailer per file. A later edit to that file needs fresh evidence.
-   Deletions require an explanation naming the retired rule. Brain page
-   obligations remain independent.
+   Explain a deletion in the relevant decision or commit. For removed
+   paths only, the checker considers the active record's previous references
+   and matches current patterns against deleted paths. A rename also needs
+   coverage at the destination. Live references must still resolve.
+   File mode changes alone do not update a record. Git-ignored local records
+   cannot supply coverage. Brain page obligations remain independent.
 5. Run `python3 .repo/decisions.py audit` to list missing attribution and any
    uncited file. A file reference alone cannot prove that every rule in the
    file has been explained, so name symbols where the rule lives.
+
+## Checkout differences
+
+Use Git paths with forward slashes and case-sensitive impact patterns.
+The Windows stack check reads executable bits from the Git index and
+normalizes CRLF for LF files checked out with CRLF. Stage managed files
+before checking them there. Unix checks require the exact bytes and mode
+on disk. Template installation and the Linux evidence job remain separate
+from these checkout checks.
 
 ## Scanner coverage
 

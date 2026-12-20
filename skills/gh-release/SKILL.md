@@ -36,6 +36,13 @@ remote. Releasing uncommitted work produces a tag nobody can reproduce.
 
 ## 1. Use the repo's own release machinery
 
+For hosted projects, prepare any tracked release edits on a topic branch.
+Deliver them through a ready PR or MR under the shared babysit-pr rules,
+including when following a project release skill. Inspect combined commands
+before running them. Split preparation from publication if they would
+otherwise push the default branch or tag before the PR lands. A tag-only
+release can use an already integrated and verified commit.
+
 **Always look before doing anything by hand:**
 
 ```bash
@@ -142,21 +149,17 @@ already fetched it.
 
 ## 6. Commit, tag, push
 
-Skip whatever step 1's task already did. If it committed, tagged and pushed,
-go straight to step 7.
-
-Otherwise: one commit for the release, subject prefixed with the branch name per
-`~/.claude/CLAUDE.md`. The bump and changelog belong in the same commit; they are
-one change.
+Commit the version and changelog together on the release branch if the
+project task has not done so. Use the branch prefix in the commit subject.
+Once the PR has landed, fetch and verify the actual integrated version,
+changelog and commit on the primary. Create the tag there, including after
+a squash or rebase. Set `tag` to the intended tag and `integrated_sha` to that exact commit.
+Skip steps already completed by the release task.
 
 ```bash
-git commit -m "[<branch>] chore(release): <version>"
-git tag -a <tag> -m "<tag>"
-git push && git push origin <tag>
+git tag -a "${tag:?set the release tag}" "${integrated_sha:?verify the merged release commit first}" -m "$tag" || exit 1
+git push origin "refs/tags/$tag"
 ```
-
-Push the commit **before** the tag. A tag that arrives first can start a build
-against a commit the remote does not have yet.
 
 Note the push time; it bounds the watch.
 

@@ -19,6 +19,9 @@ be followed by one delta from the prior reviewed SHA. Approval cannot reset
 the cap. Rewritten or missing history stops automation. Later commits receive
 the independent baseline check and may carry a separate Git-only
 `ocr-evidence` artifact. Do not infer review from a baseline pass.
+Agents still fix verified blockers and run CI after the final review. Use
+the shared babysit-pr delivery rules to verify the corrective diff against
+the last reviewed SHA. Never treat a missing required check as satisfied.
 
 Use the artifact for a code tour, behavioral impact, contract changes, checks
 and findings over time. Add stack-specific evidence when measured and useful,

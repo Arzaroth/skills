@@ -41,10 +41,11 @@ the current checkout and take no PR, so they need no address.
 if the PR's head branch is not `B`. The repo can be right while the number is
 stale - a restack, a closed-and-reopened PR, a number copied from an earlier run.
 
-The watcher is observation-only. The first automatic fix batch requires
-`claim_fix.py <host/owner/repo> <pr> <reviewed-sha> "<original goal>"`.
-The permanent per-PR reservation lives in `~/.claude/babysit-pr/fix-batches`.
-A new push or watch cannot renew it.
+The watcher is observation-only. Before each batch reserve the current head
+with `claim_fix.py <host/owner/repo> <pr> <current-head-sha> "<original goal>"`.
+Reservations in `~/.claude/babysit-pr/fix-batches` protect one PR head across
+sessions. Older per-PR files still protect the head they record. A different
+head can need another fix. Review attempts remain counted across the PR.
 
 ## Commands
 
@@ -149,7 +150,8 @@ would follow the working directory rather than the host.
 ### Review limits
 
 Do not use the manual trigger or credential controls during automated review.
-Report limits and hand back. Never change identity for approval or merge.
+Honor limits while continuing local fixes and verification. Never change
+identity for approval or merge.
 
 ## Forge quirks worth remembering
 

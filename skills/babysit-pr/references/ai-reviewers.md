@@ -11,6 +11,9 @@ the artifact, exclusions, threads and unresolved prior findings separately.
 Check the previous SHA and attempt history before acting. A successful
 status means publication succeeded, even when findings remain. Never ask
 for a replacement review if the status is missing or stale.
+For a corrective head after a verified final delta, follow
+[delivery verification](delivery.md). The reader describes model coverage
+only. A missing verdict never establishes exhaustion or prevents repairs.
 
 ## CodeRabbit
 
@@ -79,8 +82,8 @@ requests is still a clean verdict.
 
 | Notice (`verdict.blocked`) | Marker | What to do |
 | --- | --- | --- |
-| `ratelimit` | `Review limit reached`, `rate limit` | do not ask again; report the window and stop |
-| `needsreq` | `Auto reviews are disabled` | ask explicitly; it will not start on its own |
+| `ratelimit` | `Review limit reached`, `rate limit` | respect the window and continue local fixes |
+| `needsreq` | `Auto reviews are disabled` | verify which checks are required and never trigger the bot |
 | `already` | `Already reviewed the last commit` | the head **is** reviewed: read the existing verdict |
 | `failed` | `Review failed` | the request was refused and nothing will report back |
 
@@ -144,7 +147,7 @@ dead review (`STUCK_AFTER`), and a status that cannot be read never blocks.
 ### Observation only
 
 The watcher never posts a review request. A pause, rate limit, skipped review,
-unreadable result or missing verdict is a handoff. Never run a full review as
+unreadable result or missing verdict cannot count as review. Never run a full review as
 a fallback. Use only a verified delta for the final review.
 
 ### The watcher must not react to its own requests
@@ -165,8 +168,8 @@ So `classify` scans every bot comment, anchors the window to that comment's own
 timestamp, and exposes `retry_at` / `retry_in`. **Never truncate a reviewer
 comment before matching it.**
 
-Report the stated window and stop. A lapsed notice grants no authority to
-retry, rotate credentials or resume review.
+Observe the stated window. Keep working on confirmed defects and checks.
+A lapsed notice grants no authority to retry, rotate credentials or resume review.
 
 **Never buy your way past a rate limit.** A rate-limited CodeRabbit offers
 `@coderabbitai review --use-credits`, which bills. `forge.post_guard` refuses

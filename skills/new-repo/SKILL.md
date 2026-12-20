@@ -118,8 +118,12 @@ per branch.
   Where the host forbids symlinks, use short Markdown entry points that link
   to the canonical skill. Omarchy validates the entire plugin tree.
   Use hosted OCR only where enrolled. Otherwise use one approved local review.
-  Allow one fix batch and one delta review at most. Respect shared slots.
-- Use the shared babysit-pr skill for branch preparation and PR delivery.
+  Limit automated attempts to two per PR. Continue fixing verified defects,
+  including High and Critical findings after the final review. Respect shared slots.
+- After initial publication, require a topic branch and ready PR or MR for
+  every hosted change. Never deliver by direct default-branch push. Follow
+  the shared babysit-pr skill for branch preparation, mirror integration,
+  PR delivery and verification of fixes after the review cap.
   Retire the duplicate feature-treatment skill and alias on migration after
   checking for local edits. Keep the project gate and review limits in AGENTS.md.
 - Add a project-owned `.repo/scenario.py` for repeatable PR measurements and

@@ -1,6 +1,6 @@
 ---
 name: merge-stack
-description: "Merge a stack of dependent PRs bottom-up, one at a time, each through babysit-pr at one round per PR, triaging every review finding against the stack tip and handing the still-open ones back at the end. Flips the project's squash setting for the run and restores it even if the run dies. Use when asked to 'merge the stack', 'land the stacked PRs', 'merge all 13 MRs in order', or '/merge-stack'."
+description: "Merge a stack of dependent PRs bottom-up, one at a time, each through babysit-pr, triaging every review finding against the stack tip and handing the still-open ones back at the end. Flips the project's squash setting for the run and restores it even if the run dies. Use when asked to 'merge the stack', 'land the stacked PRs', 'merge all 13 MRs in order', or '/merge-stack'."
 ---
 
 # Merge a stack
@@ -30,21 +30,12 @@ skill does to an individual PR is that skill's job, not this one's.
 | `stack` | inferred from the base chain | the PRs, bottom-up |
 | `squash` | **ask** | `off` flips the project for the run; `keep` leaves it alone |
 | `merge` | **auto** | `never` babysits to mergeable and stops without merging |
-| `creds` | none | credential names to rotate across review triggers; naming any turns rotation on |
 | `stop_on` | `blocker` | `blocker` stops the run; `never` continues to the next PR |
 
-**`rounds` is not a parameter here. It is always 1.** `babysit-pr` takes a round
-budget, and in a stack the right budget is one pass per PR, every time. Two
-reasons, and neither is about saving effort:
-
-- A second round on PR 1 holds up the twelve PRs behind it, and the reviewer that
-  produced the finding has not seen the rest of the stack.
-- Most findings on a lower branch are **already fixed further up**. Working them
-  in place rewrites shared history mid-merge and creates conflicts on every
-  branch above. The triage below is what replaces the extra rounds.
-
-If a PR genuinely needs a second pass, that is a stop, reported as one - not a
-budget you quietly raise.
+Count automated attempts independently for each PR under babysit-pr.
+Never request reviews, rotate accounts or reset the budget by restacking.
+Keep fixing verified blockers on the branch that would introduce them,
+including after a final delta. Recheck affected descendants before landing.
 
 Parameters come from the user's words or these defaults, and nowhere else. State
 what you resolved and where each came from before starting. `babysit-pr`'s rule
@@ -117,8 +108,8 @@ seems to need it, that is a finding for the user, not a setting to flip.
 
 ## 3. Merge one PR, bottom-up
 
-For each PR in order, invoke `babysit-pr` with `pr`, `rounds: 1`, the resolved
-`merge`, and any `creds`. It owns the reviewing, the fixing and the merge.
+For each PR in order use `babysit-pr` with that PR and the resolved
+merge policy. It owns review verification, fixes and integration.
 
 Two things belong to this skill, both **after** the parent merges:
 
@@ -136,20 +127,14 @@ A `changes` of 0 on a PR you know has commits is that race, not an empty PR.
 PR to `babysit-pr` before its diff is real, or the reviewer will be asked to
 review nothing and the wait will look like progress.
 
-**Expect no automatic review while the base is not the default branch.** Bots
-commonly skip those, and the retarget that fixes it is not a push event, so
-nothing fires on its own. `babysit-pr` triggers the reviewer explicitly; that is
-why each PR is babysat *after* its parent lands and not before.
+Retargeting can leave the review pending or skipped. Verify the actual
+scope and checks. Never trigger a bot or infer approval from a retarget.
 
-## 3b. Triage every finding against the tip, not against the PR
+## 3b. Check the current PR and the stack tip
 
-This is the part that makes one round per PR enough, and it is the part a stack
-needs that a single PR does not.
-
-A finding raised on branch 3 is a finding about a tree that thirteen branches of
-work have already moved on from. Before touching anything, check what the finding
-looks like **at the stack tip**. Five outcomes, and only the first two cost a
-commit:
+Check the PR as it would land before considering the rest of the stack.
+Always fix a verified High or Critical issue before exposing it on the target,
+even if a later branch fixes it. For the remaining feedback:
 
 1. **Still open at the tip, and dangerous while it waits.** Fix it here. Say in
    the commit message why it could not wait - what is live on master meanwhile

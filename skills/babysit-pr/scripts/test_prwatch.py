@@ -1071,17 +1071,56 @@ class TestReviewLimits(unittest.TestCase):
             self.assertEqual(main(["1", "--repo", "o/r", "--rotate"]), 64)
             watch.assert_called_once()
 
-    def test_one_fix_batch_across_heads_and_sessions(self):
+
+class TestFixClaims(unittest.TestCase):
+    def setUp(self):
         from claim_fix import claim
-        from pathlib import Path
-        from tempfile import TemporaryDirectory
-        with TemporaryDirectory() as home:
-            directory = Path(home)
-            self.assertTrue(claim("github.com/O/R", 1, "a"*40, "original", directory))
-            self.assertFalse(claim("github.com/o/r.git", 1, "b"*40, "new", directory))
-            self.assertTrue(claim("github.com/o/r", 2, "a"*40, "original", directory))
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = pathlib.Path(temp.name)
+        self.claim = lambda repo, pr, head, scope="goal": claim(
+            repo, pr, head, scope, self.directory
+        )
+
+    def test_distinct_heads_can_each_be_fixed_once(self):
+        repo = "github.com/o/r"
+        for head in ("a" * 40, "b" * 40, "c" * 40):
+            self.assertTrue(self.claim(repo, 1, head))
+            self.assertFalse(self.claim("github.com/O/R.git", 1, head, "renamed"))
+        self.assertFalse(self.claim(repo, 1, "a" * 40))
+        self.assertTrue(self.claim(repo, 2, "a" * 40))
+        self.assertTrue(self.claim("github.com/o/fork", 1, "a" * 40))
+
+    def test_legacy_claim_is_preserved_and_only_blocks_its_own_head(self):
+        import hashlib
+        import json
+
+        repo = "github.com/o/r"
+        old = self.directory / hashlib.sha256(f"{repo}#1".encode()).hexdigest()
+        data = json.dumps(dict(repo=repo, pr=1, head="a" * 40, scope="goal"))
+        old.write_text(data)
+        self.assertFalse(self.claim(repo, 1, "a" * 40))
+        self.assertTrue(self.claim(repo, 1, "b" * 40))
+        self.assertEqual(old.read_text(), data)
+        old.write_text("{}")
+        with self.assertRaises(ValueError):
+            self.claim(repo, 1, "c" * 40)
+
+    def test_competing_sessions_have_one_winner(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(4) as pool:
+            wins = pool.map(lambda _: self.claim("github.com/o/r", 1, "a" * 40), range(8))
+            self.assertEqual(sum(wins), 1)
+
+    def test_invalid_claims_leave_no_files(self):
+        repo = "github.com/o/r"
+        for args in (("o/r", 1, "a" * 40), (repo, 0, "a" * 40),
+                     (repo, 1, "abc"), (repo, 1, "a" * 40, " ")):
             with self.assertRaises(ValueError):
-                claim("o/r", 1, "a"*40, "original", directory)
+                self.claim(*args)
+        self.assertEqual(list(self.directory.iterdir()), [])
 
 
 class TestArgGuards(unittest.TestCase):

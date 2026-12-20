@@ -118,7 +118,7 @@ per branch.
   Where the host forbids symlinks, use short Markdown entry points that link
   to the canonical skill. Omarchy validates the entire plugin tree.
   Use hosted OCR only where enrolled. Otherwise use one approved local review.
-  Limit automated attempts to two per PR. Continue fixing verified defects,
+  Limit OCR attempts to two per PR. Continue fixing verified defects,
   including High and Critical findings after the final review. Respect shared slots.
 - After initial publication, require a topic branch and ready PR or MR for
   every hosted change. Never deliver by direct default-branch push. Follow

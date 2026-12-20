@@ -22,7 +22,7 @@ such as local work only, watch only or never merge.
 
 ## Keep fixing while the review budget stays fixed
 
-Count automated review attempts per PR across sessions, bots and pushes.
+Count OCR attempts per PR across sessions and pushes.
 At most two attempts including failures, with only the delta in the second.
 Use hosted OCR alone where enrolled. Never request another pass, reset the
 count by rewriting history or replacing the PR, rotate accounts or buy credits.
@@ -37,11 +37,11 @@ Add regression evidence, run required checks, recheck the remote head and
 push the topic branch once per batch. If another agent owns that head,
 coordinate and verify its result. Keep following CI and outstanding feedback.
 
-When a push would itself spend another automatic review, use an established
-reviewer skip mechanism only if the project allows it and it preserves all
-required checks. Never manufacture a third review or bypass a required one.
-If the forge cannot separate the two, still complete and test the fix locally
-and identify the actual delivery blocker.
+A necessary corrective push can cause another service such as CodeRabbit
+to react automatically. Respect its shared slot and rate window, then push
+without asking for permission again. That incidental reaction does not spend
+an OCR attempt. Never request an extra review, disable a reviewer, create
+empty commits or bypass required checks. Inspect any new findings.
 
 ## Verify the last reviewed commit and the final fix
 

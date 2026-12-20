@@ -17,7 +17,7 @@ changes use a topic branch and an open, ready PR or MR. Never deliver work
 by pushing directly to the default branch. A primary behind a review mirror
 can publish only the verified integration described there.
 
-Freeze scope and acceptance criteria. Count at most two automated attempts
+Freeze scope and acceptance criteria. Count at most two OCR attempts
 per PR including failures across sessions. A lower user limit still applies.
 Use hosted OCR alone where enrolled. Never trigger or resume a bot, rotate
 identities or buy credits. The cap limits model work. Keep fixing verified

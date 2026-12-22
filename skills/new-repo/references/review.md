@@ -12,7 +12,9 @@ comment, an `ocr-review` artifact for the exact head, an OCR completion status
 and inline discussions for actionable added lines. The app publishes as `arzaroth-ocr[bot]`. Drafts skip model work except for explicit maintainer approval of that exact head. A new head invalidates
 approval. Owners, members and collaborators qualify automatically. For other
 authors a maintainer can approve one commit with a standalone comment containing
-`/open-code-review <full head SHA>`. Keep the overview useful without the preview.
+`@arzaroth-ocr review <full head SHA>`. On the owner's request, put
+`@arzaroth-ocr skip` on its own line in the PR description to skip the model
+review. The baseline check still runs. Keep the overview useful without the preview.
 
 The two-attempt cap spans all pushes and dispatches. One initial review may
 be followed by one delta from the prior reviewed SHA. Approval cannot reset

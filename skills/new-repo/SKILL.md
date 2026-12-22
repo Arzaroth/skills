@@ -63,8 +63,8 @@ or regenerate independent trust pins just to clear a failing check.
 Confirm the design, available name on the configured hosts and registries,
 stack, layout, family, visibility, licence, distribution and initial scope.
 Ask only for unresolved decisions. Read the configured memories. Use layered
-green commits, the configured branch and identity, and a maximum of 149 files
-per branch.
+green commits, the configured branch and identity, and branches within the
+reviewer limits.
 
 1. Initialize the project, licence, ignores, pinned tools, locked dependencies
    and a compiling skeleton with a meaningful test. Include Worktrunk settings
@@ -108,6 +108,12 @@ per branch.
   relative. A mapped change needs the affected page updated or a reason in
   the commit body using `Brain-unchanged: brain/architecture/api.md | reason`.
   Renew the reason if mapped files differ at the final revision.
+- List the project's automated reviewers in `.repo/reviewers.json` with the
+  most files each one accepts, for example `{"ocr": 30, "coderabbit": 149}`.
+  Leave out reviewers the project does not use. CodeRabbit counts every changed
+  file. OCR counts the files it would review. The hosted runner's own limit is
+  30. The gate rejects a branch over either limit. Link the file from AGENTS.md
+  instead of repeating the numbers.
 - Provide executable `.repo/lint` and `.repo/test` for the stack. The first
   checks formatting, types and lints. The second runs tests and coverage.
   Document prerequisites. Keep platform-only checks in CI.

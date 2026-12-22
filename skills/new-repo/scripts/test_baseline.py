@@ -259,6 +259,7 @@ class BaselineTests(unittest.TestCase):
     def test_audit_runs_both_checks(self):
         Path(".repo/stack.py").write_text("")
         Path(".repo/decisions.py").write_text("")
+        Path(".repo/reviewers.py").write_text("")
         Path(".repo/scan").write_text('#!/bin/sh\necho scan\nexit "$SCAN"\n')
         for brain_code in (0, 1):
             Path(".repo/brain.py").write_text(f"print('brain')\nraise SystemExit({brain_code})")
@@ -277,6 +278,7 @@ class BaselineTests(unittest.TestCase):
             Path(stub).write_text('#!/bin/sh\necho "$@"\n')
             Path(stub).chmod(0o755)
         Path(".repo/decisions.py").write_text("")
+        Path(".repo/reviewers.py").write_text("")
         Path(".repo/brain.py").write_text("import sys\nprint(*sys.argv[1:])")
         self.git("add", ".")
         self.git("commit", "-m", "stubs")
@@ -1249,6 +1251,7 @@ class BaselineTests(unittest.TestCase):
         Path("mise").write_text("#!/bin/sh\ngit branch -f moving HEAD\n")
         Path(".repo/test").write_text("#!/bin/sh\nexit 0\n")
         Path(".repo/decisions.py").write_text("")
+        Path(".repo/reviewers.py").write_text("")
         Path(".repo/brain.py").write_text("import sys\nprint(*sys.argv[1:])")
         Path(".repo/scan").write_text('#!/bin/sh\necho "$@"\n')
         for stub in ("mise", ".repo/test", ".repo/scan"):
@@ -1846,6 +1849,7 @@ echo '{"Results":[{"Target":"Cargo.lock","Vulnerabilities":[{"VulnerabilityID":"
             Path(stub).write_text('#!/bin/sh\necho "$0" "$@"\n')
             Path(stub).chmod(0o755)
         Path(".repo/decisions.py").write_text("")
+        Path(".repo/reviewers.py").write_text("")
         Path(".repo/brain.py").write_text("import sys\nprint(*sys.argv)")
         self.git("add", ".")
         self.git("commit", "-m", "topic")

@@ -41,6 +41,21 @@ Initial review · One follow-up available on new commits.
         self.status["state"] = "error"
         self.assertEqual(self.read(), "incomplete")
 
+    def test_requested_skip_is_neither_clear_nor_incomplete(self):
+        self.status["description"] = "Skipped by the PR description"
+        self.assertEqual(self.read(), "skipped")
+        self.status["creator"]["login"] = "stranger"
+        self.assertEqual(self.read(), "incomplete")
+
+    def test_notice_is_never_a_verdict(self):
+        self.comment["body"] = (
+            "<!-- ocr-notice-v1 app 3 -->\n\n### Open Code Review · Not reviewed"
+        )
+        self.status["description"] = "Not reviewed · 64 reviewable files, limit 30"
+        for state in ("error", "success"):
+            self.status["state"] = state
+            self.assertEqual(self.read(), "incomplete")
+
     def test_delta_findings(self):
         title = "New blockers in follow-up"
         self.comment["body"] = (

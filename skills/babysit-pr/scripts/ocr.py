@@ -15,6 +15,8 @@ def verdict(slug, number, head, statuses, comments, login):
         or status["creator"]["login"] != login
     ):
         return "incomplete"
+    if status["description"] == "Skipped by the PR description":
+        return "skipped"
     for item in comments:
         body = item.get("body") or ""
         if item["user"]["login"] != login or not body.startswith(marker + "\n"):
@@ -86,7 +88,8 @@ def main():
     if head != fetch(path)["head"]["sha"]:
         result = "incomplete"
     print(head, result)
-    raise SystemExit(2 if result == "incomplete" else int("findings" in result))
+    exits = {"incomplete": 2, "skipped": 3}
+    raise SystemExit(exits.get(result, int("findings" in result)))
 
 
 if __name__ == "__main__":

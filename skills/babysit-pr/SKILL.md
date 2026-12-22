@@ -29,8 +29,10 @@ Never use notifications to restart reviews or fan fixes out to other projects.
 - For delivery, update affected tests, brain pages, decision records and
   public docs. Use the project's check while
   editing. Run `BASE_REF=<target> mise run gate` once on the final committed
-  tree where provided. Check `git diff --name-only <target>..HEAD | wc -l`
-  against the 149-file cap and preserve layered commits.
+  tree where provided. Keep the branch within the file limits in the
+  project's `.repo/reviewers.json`, which the gate checks. Without that file,
+  keep `git diff --name-only <target>..HEAD | wc -l` at 149 or less. Preserve
+  layered commits.
 - Use the actual target repository, especially for forks and mirrors. Confirm
   the project gate covers the intended branch. On unenrolled projects use
   a local review only when authorized. Never duplicate a hosted review.
@@ -43,7 +45,8 @@ Never use notifications to restart reviews or fan fixes out to other projects.
 ## Follow the current head
 
 For enrolled GitHub repos read [hosted OCR](references/ai-reviewers.md)
-first. Drafts skip model review by default. Never invoke it yourself.
+first. Drafts skip model review by default. Never invoke it yourself or skip it
+without the user's request.
 Verify the publisher's matching overview and successful `OCR / review`
 on the reviewed SHA. For a later correction after a confirmed final review,
 apply the [verification requirements](references/delivery.md).

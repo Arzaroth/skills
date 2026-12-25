@@ -27,10 +27,20 @@ jobs:
         if: steps.scope.outputs.node_version != ''
         with:
           node-version: ${{ steps.scope.outputs.node_version }}
+      # Our own runners have neither the project's tools nor the venv module.
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        if: steps.scope.outputs.run == 'yes' && runner.environment == 'self-hosted'
+        with:
+          version: 2026.12.6
+          cache: false
       - name: Compare both revisions on this runner
         if: steps.scope.outputs.run == 'yes'
         run: |
-          python3 -m venv "$RUNNER_TEMP/compare"
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            mise x uv@0.13.4 -- uv venv --seed "$RUNNER_TEMP/compare"
+          else
+            python3 -m venv "$RUNNER_TEMP/compare"
+          fi
           source "$RUNNER_TEMP/compare/bin/activate"
           python -B .repo/evidence.py compare
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

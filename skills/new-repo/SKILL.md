@@ -76,6 +76,10 @@ reviewer limits.
 3. Create project-owned files as described below. Install the bundled files
    with `python3 scripts/baseline.py <repo> --apply`. Review the generated
    GitHub workflow against the configured CI host, runner and trust boundary.
+   For a private repo with its own runner, set the Actions variable
+   `PRIVATE_RUNNER` to a JSON list of labels, for example
+   `gh variable set PRIVATE_RUNNER -b '["self-hosted", "my-runner"]'`. The
+   managed workflows then run there. Public repos stay on GitHub's runners.
    Complete the first decision records before checking.
 4. Write README, ROADMAP, TODO, CHANGELOG with Unreleased and the root SVG
    icon. Follow the configured roadmap format and get the icon approved.

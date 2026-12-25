@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compare:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'schedule' || github.event.repository.private) && vars.PRIVATE_RUNNER && fromJSON(vars.PRIVATE_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 25
     env:
       BASE: ${{ github.event.pull_request.base.sha }}

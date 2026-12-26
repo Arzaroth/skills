@@ -653,7 +653,7 @@ class GitLabForge(Forge):
         return "projects/" + urllib.parse.quote(self.path, safe="")
 
     def _api(self, path, *, method=None, fields=None, paginate=False):
-        argv = ["glab", "api"]
+        argv = ["glab", "api", "--hostname", self.host]
         if method:
             argv += ["--method", method]
         if paginate:

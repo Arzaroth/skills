@@ -296,6 +296,15 @@ class TestGitLabShaping(unittest.TestCase):
     def test_project_path_is_url_encoded(self):
         self.assertEqual(self.f.proj, "projects/Group%2Frepo")
 
+    def test_api_calls_name_the_host_under_the_default_login(self):
+        """Measured: without it glab answered for its default host, and every call
+        on a repo of another GitLab came back "404 Project Not Found"."""
+        with mock.patch.object(self.f, "_run", return_value="{}") as run:
+            self.f._api("merge_requests/1")
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[:4], ["glab", "api", "--hostname", "gl.example.com"])
+        self.assertNotIn("GITLAB_HOST", self.f.env)
+
     def test_state_normalises_opened_to_open(self):
         with mock.patch.object(self.f, "_api", return_value=GL_MR), \
              mock.patch.object(self.f, "_discussions", return_value=GL_DISCUSSIONS):

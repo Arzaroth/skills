@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import unittest
 from pathlib import Path, PureWindowsPath
 from unittest.mock import patch
 
@@ -112,6 +113,16 @@ class ScannerIntegrity(Repo):
         self.assertEqual(len(out.getvalue().splitlines()), 4)
         self.assertNotRegex(out.getvalue(), r"(?m)^\s*::|##\[|\x1b|PRIVATE")
         self.assertIn("alert", out.getvalue())
+
+
+class Runners(unittest.TestCase):
+    def test_public_pull_requests_never_reach_a_private_runner(self):
+        workflows = baseline.SOURCE / ".github/workflows"
+        for file in workflows.glob("*.yml"):
+            jobs = [line.strip() for line in file.read_text().splitlines() if "runs-on:" in line]
+            self.assertTrue(jobs, file.name)
+            for job in jobs:
+                self.assertRegex(job, r"^runs-on: \$\{\{ \(github\.event_name == 'schedule' \|\| github\.event\.repository\.private\) && .* \|\| 'ubuntu-latest' \}\}$")
 
 
 class Portability(Repo):

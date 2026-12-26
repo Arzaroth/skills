@@ -56,9 +56,11 @@ action saves its tool cache only when installation is enabled.
 
 The maintainer requested automatic comparisons on 2026-12-18. Codex chose
 read-only pull_request jobs on disposable hosted runners to keep PR code
-away from the publisher, credentials and model budget. Use fixed inputs
-and the same head harness for both Git snapshots. Do not mount personal
-config, record a real desktop, contact providers or include secrets.
+away from the publisher, credentials and model budget. A private repo can
+name its own runner in the `PRIVATE_RUNNER` variable. The workflows ignore the
+variable on pull requests to a public repo, where anyone could send code. Use
+fixed inputs and the same head harness for both Git snapshots. Do not mount
+personal config, record a real desktop, contact providers or include secrets.
 
 In `.repo/scenario.py` declare PATHS (tuple of source prefixes), NODE (bool),
 WORKLOAD (label including startup costs) and SCENE (label or None). Define

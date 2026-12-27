@@ -1,6 +1,6 @@
 # GitHub review artifacts
 
-For the configured personal GitHub account, check the private OCR controller's
+For the configured personal GitHub account, check the private sOCRates controller's
 repository allowlist and GitHub App installation. The controller reads public
 Git objects. Keep private projects and other owners out of this deployment.
 For an authorized addition, extend both the deployed allowlist and the app's
@@ -9,11 +9,11 @@ plus Actions read and mandatory metadata. Never register the private runner agai
 
 Verify the next eligible non-draft PR has a single overview
 comment, an `ocr-review` artifact for the exact head, an OCR completion status
-and inline discussions for actionable added lines. The app publishes as `arzaroth-ocr[bot]`. Drafts skip model work except for explicit maintainer approval of that exact head. A new head invalidates
+and inline discussions for actionable added lines. The sOCRates Review app publishes as `socrates-review[bot]`. Drafts skip model work except for explicit maintainer approval of that exact head. A new head invalidates
 approval. Owners, members and collaborators qualify automatically. For other
 authors a maintainer can approve one commit with a standalone comment containing
-`@arzaroth-ocr review <full head SHA>`. On the owner's request, put
-`@arzaroth-ocr skip` on its own line in the PR description to skip the model
+`/socrates review <full head SHA>`. On the owner's request, put
+`/socrates skip` on its own line in the PR description to skip the model
 review. The baseline check still runs. Keep the overview useful without the preview.
 
 The two-attempt cap spans all pushes and dispatches. One initial review may

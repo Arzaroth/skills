@@ -1,9 +1,9 @@
 # AI reviewers: how to know when one is actually done
 
-## Hosted OCR
+## Hosted OCR (sOCRates)
 
 Read the current head, commit statuses and PR comments using the host tools.
-The fallback is `python3 ~/.claude/skills/babysit-pr/scripts/ocr.py Arzaroth/REPO NUMBER --publisher 'arzaroth-ocr[bot]'`.
+The fallback is `python3 ~/.claude/skills/babysit-pr/scripts/ocr.py Arzaroth/REPO NUMBER --publisher 'socrates-review[bot]'`.
 The reader verifies the publisher, full head marker, scope and counts. Exit
 0 means no findings in the stated scope, 1 means findings, 2 means
 incomplete evidence and 3 means the PR description skips the review. Treat any execution failure as incomplete. Review
@@ -15,7 +15,7 @@ When a review does not run, the bot posts one "Not reviewed" notice with the
 cause and says whether an attempt remains. A notice is never a verdict. For a
 change over the file limit, split the branch. No attempt was used. For a
 backend outage, report it instead of pushing again.
-Only when the user asks to skip reviews, put `@arzaroth-ocr skip` on its own
+Only when the user asks to skip reviews, put `/socrates skip` on its own
 line in the PR description, and `@coderabbitai ignore` where CodeRabbit is
 used. The baseline check and CI still apply. Never skip to avoid findings, a
 limit or a failed review. Report the change as not model reviewed.

@@ -46,7 +46,9 @@ def verdict(slug, number, head, statuses, comments, login):
         if not match:
             continue
         count = sum(map(int, match.groups()))
-        label = title.removeprefix("### Open Code Review · ")
+        heading, _, label = title.partition(" · ")
+        if heading not in {"### sOCRates", "### Open Code Review"}:
+            continue
         if (
             status["description"]
             != f"{label} · {coverage.split(' · ', 1)[1]} · {count} findings"

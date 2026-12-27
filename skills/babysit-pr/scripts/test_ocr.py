@@ -26,6 +26,12 @@ Initial review · One follow-up available on new commits.
             "owner/app", 3, self.head, [self.status], [self.comment], self.login
         )
 
+    def test_renamed_reviewer(self):
+        self.comment["body"] = self.comment["body"].replace("Open Code Review", "sOCRates")
+        self.assertEqual(self.read(), "clear")
+        self.comment["body"] = self.comment["body"].replace("sOCRates", "Other")
+        self.assertEqual(self.read(), "incomplete")
+
     def test_exact_publisher_and_head(self):
         self.assertEqual(self.read(), "clear")
         self.comment["user"]["login"] = "stranger"

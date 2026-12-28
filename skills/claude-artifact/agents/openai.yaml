@@ -1,0 +1,4 @@
+interface:
+  display_name: "Claude Artifacts"
+  short_description: "Manage Claude Code artifacts from any shell"
+  default_prompt: "Use $claude-artifact to list my Claude Code artifacts."

@@ -27,6 +27,7 @@ npx skills add Arzaroth/skills -s babysit-pr -g    # one skill, globally
 | [maintainability-review](skills/maintainability-review/SKILL.md) | Opt-in maintainability audit of a diff or subsystem, with concrete failure cases and simplification options. |
 | [analyse-causes](skills/analyse-causes/SKILL.md) | Writes a ticket's root cause and fix into one tracker field and points the other analysis fields at it. Configurable. |
 | [new-repo](skills/new-repo/SKILL.md) | Creates or upgrades a project using a versioned baseline, stack-specific CI, security checks, linked agent instructions, a maintained brain and configurable hosting. |
+| [claude-artifact](skills/claude-artifact/SKILL.md) | Lists, reads, publishes and updates Claude HTML artifacts from any shell, and leaves deletion to a confirmation you type. Needs [Remuda](https://github.com/Arzaroth/remuda) 0.58.0 or later. |
 | [time-tracking](skills/time-tracking/SKILL.md) | Reconstructs a timesheet for a date range from Claude Code session logs, shell history and browser history. Configurable. |
 
 babysit-pr, address-review-findings and merge-stack work together: the last

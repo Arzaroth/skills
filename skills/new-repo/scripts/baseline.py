@@ -48,7 +48,8 @@ def sync(root, apply=False, adopt=False):
         dest = root / name
         if dest.resolve() != dest:
             raise ValueError(f"Unsafe destination {dest}")
-        desired[name] = digest(src)
+        data = src.read_bytes()
+        desired[name] = hashlib.sha256(data).hexdigest()
         if src.stat().st_mode & 0o111:
             executable.append(name)
         if dest.exists():
@@ -57,7 +58,7 @@ def sync(root, apply=False, adopt=False):
                 continue
             if current != old.get("files", {}).get(name) and not adopt:
                 conflicts.append(name)
-        changed.append((src, dest))
+        changed.append((dest, data, src.stat().st_mode & 0o777))
     retired = []
     for name in sorted(set(old.get("files", {})) - desired.keys()):
         dest = root / name
@@ -70,10 +71,10 @@ def sync(root, apply=False, adopt=False):
     if conflicts:
         raise SystemExit("Local edits or unmanaged files: " + ", ".join(conflicts))
     new = {"version": VERSION, "files": desired, "executable": executable}
-    for src, dest in changed:
+    for dest, data, mode in changed:
         print(dest.relative_to(root))
         if apply:
-            replace(dest, src.read_bytes(), src.stat().st_mode & 0o777)
+            replace(dest, data, mode)
     if old != new:
         print(MANIFEST)
         if apply:

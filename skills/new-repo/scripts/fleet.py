@@ -60,7 +60,7 @@ def local(root, expected):
         return p
 
     entries = {}
-    for name in expected:
+    for name in (*expected, baseline.TEST_ACTION):
         p = safe(name)
         if p.is_file():
             entries[name] = (blob(p.read_bytes()), bool(p.stat().st_mode & 0o111))
@@ -131,6 +131,19 @@ def load_inventory(paths, *, remote):
     return inventory
 
 
+def expected_files(grouped):
+    with tempfile.TemporaryDirectory() as tmp:
+        action = Path(tmp) / baseline.TEST_ACTION
+        if grouped:
+            action.parent.mkdir(parents=True)
+            action.touch()
+        with contextlib.redirect_stdout(io.StringIO()):
+            baseline.sync(Path(tmp), apply=True, group_pr_checks=grouped)
+        if grouped:
+            action.unlink()
+        return snapshot(Path(tmp))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=Path, nargs="+", help="public or local-only fleet JSON files")
@@ -145,10 +158,8 @@ def main():
     ):
         parser.error("--worktree requires --root and a relative branch path")
     inventory = load_inventory(args.inventory, remote=args.remote)
-    with tempfile.TemporaryDirectory() as tmp:
-        with contextlib.redirect_stdout(io.StringIO()):
-            baseline.sync(Path(tmp), apply=True)
-        expected = snapshot(Path(tmp))
+    expected = expected_files(False)
+    grouped = expected_files(True)
     failed = False
     if args.installed:
         source = snapshot(baseline.SOURCE.parents[1])
@@ -166,7 +177,12 @@ def main():
                 if args.worktree:
                     path = args.root / (name + ".worktrees") / args.worktree
                 actual, versions = local(path, expected)
-            drift = compare(expected, actual)
+            if baseline.MANIFEST in actual and actual[baseline.MANIFEST] == grouped.get(baseline.MANIFEST):
+                drift = compare(grouped, actual)
+                if baseline.TEST_ACTION not in actual:
+                    drift.append(baseline.TEST_ACTION)
+            else:
+                drift = compare(expected, actual)
             if not args.remote:
                 drift += decisions(path)
             if ".mise.toml" in versions:

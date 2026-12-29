@@ -25,6 +25,18 @@ class FleetTests(unittest.TestCase):
             result = fleet.main()
         return result, output.getvalue()
 
+    def test_grouped_layout_requires_the_complete_template_and_action(self):
+        actual = fleet.expected_files(True)
+        actual[fleet.baseline.TEST_ACTION] = ("local", False)
+        with patch.object(fleet, "remote", return_value=(actual, {"node": "22"})):
+            self.assertEqual(self.run_fleet(self.public, "--remote"), (0, "owner/library OK\n"))
+            del actual[fleet.baseline.TEST_ACTION]
+            actual[".github/workflows/evidence.yml"] = ("modified", False)
+            result, output = self.run_fleet(self.public, "--remote")
+            self.assertEqual(result, 1)
+            self.assertIn(fleet.baseline.TEST_ACTION, output)
+            self.assertIn(".github/workflows/evidence.yml", output)
+
     def test_remote_refuses_the_whole_batch_before_any_request(self):
         with patch.object(fleet, "remote") as remote:
             with self.assertRaisesRegex(SystemExit, "require --root"):

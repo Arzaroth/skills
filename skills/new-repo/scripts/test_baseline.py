@@ -28,6 +28,53 @@ class BaselineTests(unittest.TestCase):
             self.assertTrue(baseline.sync(self.root, apply=True))
             self.assertFalse(baseline.sync(self.root))
 
+    def test_grouped_pr_checks_round_trip(self):
+        checks = Path(".github/workflows/baseline.yml")
+        evidence = Path(".github/workflows/evidence.yml")
+        before = {p: p.read_bytes() for p in (checks, evidence, Path(baseline.MANIFEST))}
+        action = Path(baseline.TEST_ACTION)
+        action.parent.mkdir(parents=True)
+        action.write_text("project owned")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(baseline.sync(self.root, group_pr_checks=True))
+            self.assertEqual(evidence.read_bytes(), before[evidence])
+            self.assertTrue(baseline.sync(self.root, apply=True, group_pr_checks=True))
+            self.assertFalse(baseline.sync(self.root))
+        audit = checks.read_text()
+        pr = evidence.read_text()
+        self.assertEqual(audit, before[checks].decode().replace("  pull_request:\n", ""))
+        self.assertIn("  workflow_dispatch:", audit)
+        self.assertIn("  schedule:", audit)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", pr)
+        self.assertEqual(pr.count("  pull_request:\n"), 1)
+        self.assertEqual(pr.count("  contents: read"), 1)
+        self.assertIn(audit.split("\njobs:\n")[1], pr)
+        self.assertIn(before[evidence].decode().split("\njobs:\n")[1], pr)
+        for job in ("baseline", "compare", "test"):
+            self.assertEqual(pr.count(f"\n  {job}:\n"), 1)
+        self.assertNotIn("needs:", pr)
+        self.assertIn("uses: ./.github/actions/pr-test", pr)
+        self.assertEqual(pr.count("persist-credentials: false"), 3)
+        self.assertEqual(pr.count("github.event.repository.private"), 3)
+        subprocess.run([sys.executable, ".repo/stack.py"], check=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(baseline.sync(self.root, apply=True, group_pr_checks=False))
+        self.assertEqual({p: p.read_bytes() for p in before}, before)
+        self.assertEqual(action.read_text(), "project owned")
+
+    def test_grouping_requires_project_action_and_respects_conflicts(self):
+        with self.assertRaisesRegex(SystemExit, "project test action"):
+            baseline.sync(self.root, apply=True, group_pr_checks=True)
+        action = Path(baseline.TEST_ACTION)
+        action.parent.mkdir(parents=True)
+        action.touch()
+        evidence = Path(".github/workflows/evidence.yml")
+        evidence.write_text("local")
+        with self.assertRaisesRegex(SystemExit, "Local edits"):
+            baseline.sync(self.root, apply=True, group_pr_checks=True)
+        self.assertEqual(evidence.read_text(), "local")
+        self.assertIn("  pull_request:", Path(".github/workflows/baseline.yml").read_text())
+
     def test_conflicts_abort_before_writing(self):
         Path("CLAUDE.md").write_text("mine")
         Path(".repo/scan").unlink()

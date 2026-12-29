@@ -27,6 +27,28 @@ For conflicts, preview with `--adopt`, inspect every affected file, then apply
 with both flags only after reconciling local changes. Keep project-specific
 checks and release policy local. Review the diff and run the project's gate.
 
+### Optional grouped PR checks
+
+For one Actions notification per PR run, provide a project-owned composite
+action at `.github/actions/pr-test/action.yml`. It runs after checkout with
+read-only contents access and a 25-minute job limit. The test job uses
+Ubuntu 24.04 or the private repository's configured runner. Keep projects
+that need a different runner, permissions or a matrix on the default layout.
+
+Preview with `python3 scripts/baseline.py <repo> --group-pr-checks`, then
+repeat with `--apply`. In the same change remove the PR trigger from the old
+test workflow. Keep its push triggers and reuse the action there. Check that
+`evidence.yml` is the only PR entry point for these checks and that
+`compare`, `baseline` and `test` share a run ID. They run independently,
+including when a draft becomes ready, and share cancellation on a new push.
+Manual and weekly audits stay in `baseline.yml`. The combined run must
+succeed for consumers that require a successful evidence workflow.
+
+The manifest records the choice for future syncs. Use an updated copy of
+this skill for grouped projects. To revert, sync with `--no-group-pr-checks`
+and restore the project's PR test trigger together. Verify independent
+publisher pins before enrolling a project that requires a baseline status.
+
 ## Keep projects aligned
 
 The tracked template in the skills repository owns managed files. Edit it once,

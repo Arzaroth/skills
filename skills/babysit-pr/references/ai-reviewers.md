@@ -13,8 +13,11 @@ status means publication succeeded, even when findings remain. Never ask
 for a replacement review if the status is missing or stale.
 When a review does not run, the bot posts one "Not reviewed" notice with the
 cause and says whether an attempt remains. A notice is never a verdict. For a
-change over the file limit, split the branch. No attempt was used. For a
-backend outage, report it instead of pushing again.
+change over the file or token limit, split the branch. No attempt was used.
+After a budget stop the same commit is not retried. A smaller commit can use
+a remaining attempt. For a backend outage, report it instead of pushing again.
+A full review can also use the last attempt. Its summary then says that no
+follow-up remains.
 Only when the user asks to skip reviews, put `/socrates skip` on its own
 line in the PR description, and `@coderabbitai ignore` where CodeRabbit is
 used. The baseline check and CI still apply. Never skip to avoid findings, a

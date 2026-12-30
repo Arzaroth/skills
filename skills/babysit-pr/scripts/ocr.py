@@ -31,10 +31,10 @@ def verdict(slug, number, head, statuses, comments, login):
             + r" only\. Earlier findings were not rechecked\.",
             scope,
         )
-        if (
-            not delta
-            and scope != "Initial review · One follow-up available on new commits."
-        ):
+        if not delta and scope not in {
+            "Initial review · One follow-up available on new commits.",
+            "Initial review · No follow-up remains for this PR.",
+        }:
             continue
         if not re.fullmatch(
             r"`" + head[:12] + r"` · [1-9]\d* reviewed · \d+ excluded", coverage

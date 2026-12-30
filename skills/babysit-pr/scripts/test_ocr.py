@@ -62,6 +62,15 @@ Initial review · One follow-up available on new commits.
             self.status["state"] = state
             self.assertEqual(self.read(), "incomplete")
 
+    def test_full_review_on_the_last_attempt(self):
+        self.comment["body"] = self.comment["body"].replace(
+            "One follow-up available on new commits.",
+            "No follow-up remains for this PR.",
+        )
+        self.assertEqual(self.read(), "clear")
+        self.comment["body"] = self.comment["body"].replace("No follow-up", "A follow-up")
+        self.assertEqual(self.read(), "incomplete")
+
     def test_delta_findings(self):
         title = "New blockers in follow-up"
         self.comment["body"] = (

@@ -31,6 +31,10 @@
     "rust-toolchain": "1.99.0",
     "shellcheck": "0.11.0"
   },
+  "Arzaroth/ramgram": {
+    "conda:lld": "22.1.8",
+    "github:anomalyco/blood": "0.0.28"
+  },
   "Arzaroth/remuda": {
     "cargo:cargo-llvm-cov": "0.9.1",
     "node": "22.23.3",
@@ -43,6 +47,10 @@
     "cargo:cargo-llvm-cov": "0.9.1",
     "rust": "1.100.1",
     "rust-toolchain": "1.100.1"
+  },
+  "Arzaroth/telegore": {
+    "conda:lld": "22.1.8",
+    "github:anomalyco/blood": "0.0.28"
   },
   "MarcDownHQ/nightglass": {
     "cargo:cargo-llvm-cov": "0.9.1",
